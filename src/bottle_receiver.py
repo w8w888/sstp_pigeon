@@ -257,6 +257,12 @@ class Speaker(threading.Thread):
         for _ in range(self.tries):
             try:
                 code = send_sstp(request, self.addr)
+            except socket.timeout:          # it's open, but stuck
+                if not self.down:
+                    self.say("(The ghost isn't responding. If its program is showing an error box, close it. "
+                             "Messages will only be shown here until then.)")
+                self.down = True
+                return
             except OSError:
                 code = None
             if code in (None, 503):         # 503: the program is open, but no ghost is

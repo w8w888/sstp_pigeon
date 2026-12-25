@@ -115,13 +115,16 @@ class Window(io.StringIO):
 class Ghost:
     """A pretend Utatane."""
     def __init__(self, name="Sakura"):
-        self.name, self.heard = name, []
+        self.name, self.heard, self.shell = name, [], None
         self.addr = ("127.0.0.1", serve(self.on))
 
     def on(self, conn):
         t = conn.recv(8192)
         if b"Command: GetName" in t:
             conn.sendall(("SSTP/1.4 200 OK\r\nCharset: UTF-8\r\n\r\n%s,x\r\n\r\n" % self.name).encode())
+        elif b"Command: GetProperty[currentghost.shelllist.current.path]" in t:
+            conn.sendall(("SSTP/1.4 200 OK\r\nCharset: UTF-8\r\n\r\n%s\r\n\r\n" % self.shell).encode()
+                         if self.shell else b"SSTP/1.4 404 Not Found\r\n\r\n")
         else:
             self.heard.append(t.decode("cp932"))
             conn.sendall(b"SSTP/1.4 204 No Content\r\n\r\n")
@@ -345,6 +348,74 @@ class Receiving(Base):
         self.a.stage.q.join()
         self.a.command({"do": "play", "id": self.a.log.by_mid("m1")["id"]})
         self.assertIn("ひとつ", self.heard(3)[2])
+
+    def shell(self, text="", *files):
+        folder = self.dir.parent / "影 shell, 1"
+        folder.mkdir(exist_ok=True)
+        for f in files:
+            (folder / f).parent.mkdir(exist_ok=True)
+            (folder / f).touch()
+        (folder / "surfaces.txt").write_bytes(text.encode("cp932"))
+        return folder
+
+    def test_poses_in_a_shell(self):
+        folder = self.shell("""descript
+{
+version,1
+}
+surface0
+{
+collision0,1,2,3,4,頭
+}
+surface3,surface20-23,!21 {
+element0,base,Parts\\a.png,0,0  // a comment
+}
+surface23
+{
+element1,overlay,gone.png,0,0
+}
+surface30
+{
+}
+surface.append30,31
+{
+animation0.pattern0,overlay,100,50,97,104
+}
+surface40
+{
+collision0,1,2,3,4,x
+}
+surface50-4000000000
+{
+}
+kero.surface.alias
+{
+14,[10]
+15,[10,99]
+smile,[3]
+}""", "surface0.png", "surface0005.PNG", "surface10.png", "surface10.pna", "surfacex.png", "parts/a.png")
+        self.assertEqual(c.poses_in(folder), {0: {0, 3, 5, 10, 20, 22, 30}, 1: {0, 3, 5, 10, 14, 20, 22, 30}})
+        self.assertIsNone(c.poses_in(folder / "none"))
+        self.assertIsNone(c.poses_in(self.dir.parent))
+
+    def test_only_poses(self):
+        poses = {0: {0, 5}, 1: {10}}
+        for script, want in ((r"\h\s[0]a\s[15]b\s5\s4\u\s[10]c\s[5]d\h\s[5]\e", r"\h\s[0]ab\s5\u\s[10]cd\h\s[5]\e"),
+                             (r"\s[-1]\s[05]\_s\\s[15]\\\s[15]", r"\s[-1]\s[05]\_s\\s[15]\\")):
+            self.assertEqual(c.only_poses(script, poses), want)
+
+    def test_missing_poses_never_reach_the_ghost(self):
+        self.online()
+        script = r"\h\s[5]あ\s[23]い\u\s[15]う\s[10]え\e"
+        self.a.stage.add((script, "x", "なる", False))              # its poses can't be found out
+        self.assertIn(r"Script: \h\s[5]あい\uう\s[10]え\e", self.heard(1)[0])
+        self.a.stage.add((script, "x", "sakura", False))            # written for the ghost on screen
+        self.assertIn("Script: " + script, self.heard(2)[1])
+        self.ghost.shell = self.shell("", "surface10.png", "surface23.png")
+        for asked in (False, True):                                 # now they can
+            self.a.stage.add((script, "x", "sakura", asked))
+        for request in self.heard(4)[2:]:
+            self.assertIn(r"Script: \hあ\s[23]い\uう\s[10]え\e", request)
 
     def test_preview_never_reaches_bottle(self):
         self.online()

@@ -362,12 +362,17 @@ class Log:
 
 # ------------------------------------------------------------------------- the ghost
 
-def ghost_on_screen(addr):
-    """The main character's name, or None if it can't be found out."""
+STANDARD_POSES = frozenset([*range(9), 10, 11])     # what nearly every ghost has
+_POSE_TAG = re.compile(r"\\(?:s\[(-?\d+)\]|s(\d)|([hu])|.)", re.S)
+_PICTURES = ("png", "apng", "gif", "webp", "bmp", "jpg", "jpeg")
+
+
+def ask_ghost(addr, command):
+    """The first line of the ghost program's answer, or None."""
     try:
         with socket.create_connection(addr, 3) as s:
             s.settimeout(5)
-            s.sendall(b"EXECUTE SSTP/1.3\r\nSender: Pigeon\r\nCommand: GetName\r\nCharset: UTF-8\r\n\r\n")
+            s.sendall(("EXECUTE SSTP/1.3\r\nSender: Pigeon\r\nCommand: %s\r\nCharset: UTF-8\r\n\r\n" % command).encode())
             data = b""
             while len(data) < 4096:
                 try:
@@ -384,7 +389,88 @@ def ghost_on_screen(addr):
     head, _, body = data.decode("utf-8", "replace").partition("\r\n\r\n")
     if not re.match(r"SSTP/\d\.\d 200", head):
         return None
-    return clean(body.strip().split("\r\n")[0].split(",")[0]).strip() or None
+    return clean(body.strip().split("\r\n")[0]).strip() or None
+
+
+def ghost_on_screen(addr):
+    """The main character's name, or None if it can't be found out."""
+    return (ask_ghost(addr, "GetName") or "").split(",")[0].strip() or None
+
+
+def _numbers(text):
+    """The poses in a surfaces.txt heading: '0,surface5-8,!6' -> {0, 5, 7, 8}."""
+    yes, no = set(), set()
+    for part in text.split(","):
+        m = re.fullmatch(r"\s*(!?)\s*(?:surface)?(\d{1,9})(?:-(\d{1,9}))?\s*", part)
+        if m:
+            a, z = sorted((int(m[2]), int(m[3] or m[2])))
+            (no if m[1] else yes).update(range(a, min(z, a + 9999) + 1))
+    return yes - no
+
+
+def poses_in(folder):
+    """The poses a shell folder can show, as {0: main character's, 1: sidekick's}, or None if unknown.
+
+    Follows Utatane: a pose is a picture named surfaceN, or a surfaces.txt entry made of
+    other pictures or animations. Aliases can give a pose another number, for one character.
+    """
+    folder = Path(folder)
+    try:
+        names = sorted(os.listdir(folder))
+        texts = [(folder / n).read_bytes() for n in names if re.fullmatch(r"(?i)surfaces.*\.txt|alias\.txt", n)]
+    except OSError:
+        return None
+    pictures = {int(m[1]) for m in (re.fullmatch(r"(?i)surface(\d{1,9})\.(?:%s)" % "|".join(_PICTURES), n) for n in names) if m}
+    parts, moving, aliases, defined = {}, set(), {0: {}, 1: {}}, set(pictures)
+    for raw in texts:
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw.decode(b.ENC, "replace")
+        block = None
+        for line in text.splitlines():
+            line = re.sub(r"\s+//.*$", "", line).strip()
+            head = re.sub(r"\s*\{\}?$", "", line)
+            m = re.fullmatch(r"(sakura|kero|char[01])\.surface\.alias", head)
+            if m:
+                block = aliases[int(m[1] in ("kero", "char1"))]
+            elif re.match(r"surface(?:\.append)?\s*\d", head):
+                block = _numbers(re.sub(r"^surface(?:\.append)?", "", head))
+                if head.startswith("surface.append"):
+                    block &= defined        # it only adds to poses that already exist
+                defined |= block
+            elif line == "}":
+                block = None
+            elif isinstance(block, dict):
+                m = re.fullmatch(r"(\d{1,9})\s*,\s*\[([\d\s,]+)\]", line)
+                if m:
+                    block[int(m[1])] = {int(n) for n in re.findall(r"\d{1,9}", m[2])}
+            elif block:
+                m = re.match(r"element\d+,[^,]*,([^,]+)", line)
+                if m:
+                    path = folder / m[1].strip().replace("\\", "/")
+                    there = any(p.is_file() for p in ([path] if path.suffix else [path.with_suffix("." + x) for x in _PICTURES]))
+                    for n in block:
+                        parts[n] = parts.get(n, True) and there
+                elif re.match(r"(?:animation)?\d+\.?(?:pattern|interval)", line):
+                    moving |= block
+    found = {n for n in pictures | moving if parts.get(n, True)} | {n for n, there in parts.items() if there}
+    if not found:
+        return None
+    return {who: {n for n in found | set(also) if also.get(n, {n}) <= found} for who, also in aliases.items()}
+
+
+def only_poses(script, poses):
+    """The script without pose changes the ghost can't make. Its words are untouched."""
+    who = 0
+
+    def check(m):
+        nonlocal who
+        if m[3]:
+            who = int(m[3] == "u")
+        n = m[1] or m[2]
+        return "" if n and int(n) >= 0 and int(n) not in poses[who] else m[0]
+    return _POSE_TAG.sub(check, script)
 
 
 class Stage(b.Speaker):
@@ -395,7 +481,7 @@ class Stage(b.Speaker):
         self.settings = settings
 
     def deliver(self, item):
-        request, ghost, asked = item
+        script, channel, ghost, asked = item
         play = self.settings.data["play"]
         if not asked:
             if play == "none":
@@ -406,7 +492,20 @@ class Stage(b.Speaker):
                     return
         else:
             self.down = False           # the user asked for this one, so say why if it fails
-        super().deliver(request)
+        super().deliver(b.sstp_request(self.fitted(script, ghost), channel, ghost))
+
+    def fitted(self, script, ghost):
+        """Leaves out poses this ghost doesn't have: Utatane stops at an error box over one."""
+        if not re.search(r"\\s[\[\d]", script):
+            return script
+        folder = ask_ghost(self.addr, "GetProperty[currentghost.shelllist.current.path]")
+        poses = poses_in(folder) if folder and os.path.isabs(folder) else None
+        if not poses:
+            name = ghost and ghost_on_screen(self.addr)
+            if name and folded(name) == folded(ghost):
+                return script               # written for this ghost, so trust it
+            poses = {0: STANDARD_POSES, 1: STANDARD_POSES}
+        return only_poses(script, poses)
 
     def clear(self):
         n = 0
@@ -650,7 +749,7 @@ class App:
                     return                  # already in the log, from before a reconnect
                 self.emit("entry", item=self.shown(row), new=True)
         if ready:
-            self.stage.add((b.sstp_request(ready, channel or "Notice", ghost), ghost, False))
+            self.stage.add((ready, channel or "Notice", ghost, False))
 
     def counted(self, mid, kind, num):
         row = self.log.by_mid(mid) if mid else None
@@ -794,14 +893,14 @@ class App:
             raise BottleError(problems[0])
         ready = b.prepare_script(ready)[0]
         # Like the official client, \t is dropped so the preview can be interrupted.
-        self.stage.add((b.sstp_request(re.sub(r"^\\t", "", ready), "Preview", ghost), ghost, True))
+        self.stage.add((re.sub(r"^\\t", "", ready), "Preview", ghost, True))
 
     def do_play(self, id):
         row = self.log.get(id)
         ready, problem, _ = b.prepare_script(row["script"]) if row and row["script"] else (None, "there is no script", [])
         if problem:
             raise BottleError("Can't play it: " + clean(problem))
-        self.stage.add((b.sstp_request(ready, row["channel"] or "Notice", row["ghost"]), row["ghost"], True))
+        self.stage.add((ready, row["channel"] or "Notice", row["ghost"], True))
 
     def do_clear_queue(self):
         n = self.stage.clear()

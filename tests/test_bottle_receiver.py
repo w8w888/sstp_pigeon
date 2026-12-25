@@ -344,6 +344,15 @@ class Ssp(unittest.TestCase):
         sp.deliver(b"x")
         self.assertEqual(len(said), 1)
 
+    def test_stuck_ghost_said_once(self):
+        port = serve(lambda c: (c.recv(4096), time.sleep(0.3)))
+        said = []
+        sp = b.Speaker(said.append, ("127.0.0.1", port))
+        with mock.patch.object(b.send_sstp, "__defaults__", (b.SSP_ADDR, 0.1)):
+            sp.deliver(b"x")
+            sp.deliver(b"x")
+        self.assertEqual(len(said), 1)
+        self.assertIn("isn't responding", said[0])
 
     def test_no_ghost_on_screen_said_once(self):
         port = serve(lambda c: (c.recv(4096), c.sendall(b"SSTP/1.4 503 Service Unavailable\r\n\r\n")))

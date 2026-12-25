@@ -43,6 +43,8 @@ By default, your ghost performs every message as it arrives. In Settings (in the
 - **Only messages written for it, or for any ghost**
 - **Nothing**, which just shows messages in Pigeon
 
+Some messages ask for poses your ghost doesn't have. Pigeon leaves those out, so your ghost says the words without changing pose.
+
 If several messages are waiting to be performed, click **Skip Queue** (the arrow with a line) in the toolbar to drop them. They stay in your log.
 
 ## Writing a message
@@ -127,6 +129,7 @@ To choose when to connect, turn off **Connect when the app opens** in Settings.
 ## If something goes wrong
 
 - **My ghost doesn't perform anything.** Check that your ghost program is running, that it accepts SSTP messages on port 9801, and that Settings isn't set to **Nothing**. Then click **Play** on a message.
+- **It says the ghost isn't responding.** Your ghost program is open but stuck. If it's showing an error box, click **OK** on it. If that doesn't help, quit the ghost program and open it again.
 - **It says Stopped.** The reason is shown below the status. Click **Connect** to try again.
 - **It says Pigeon is already connected in another window.** The Terminal version is running. Press Control-C there first.
 - **I can't get an ID.** Bottle does maintenance from about 4 to 5 a.m. Japan time on the 4th of each month. Try again later.
