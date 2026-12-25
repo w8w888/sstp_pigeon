@@ -34,6 +34,7 @@ DEFAULTS = {
     "awake": True,          # the window keeps the Mac awake while connected
     "watch": [],            # words that flag a message
     "sound": True,
+    "notify": True,         # the window shows a macOS notification for flagged messages
     "persist": True,        # keep the log on disk; if not, new messages are forgotten on quitting
     "draft": None,
 }
@@ -217,7 +218,7 @@ class Settings:
         for k, v in new.items():
             if k in ("channels", "watch") and isinstance(v, list):
                 self.data[k] = list(dict.fromkeys(str(x).strip() for x in v if str(x).strip()))[:200]
-            elif k in ("autoconnect", "awake", "sound", "persist") and isinstance(v, bool):
+            elif k in ("autoconnect", "awake", "sound", "notify", "persist") and isinstance(v, bool):
                 self.data[k] = v
             elif k == "play" and v in ("all", "own", "none"):
                 self.data[k] = v

@@ -1,19 +1,25 @@
 // Starts bottle_core.py, passes news and commands between it and the window, and looks after what concerns the Mac itself.
 import AppKit
+import UserNotifications
 
-final class Controller: NSObject, NSApplicationDelegate {
+final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     let coreFile: URL
     private(set) var ui: Interface!
     var core: Process?, toCore: FileHandle?
     var buffer = Data()
     var activity: NSObjectProtocol?, activityKey = ""
-    var keepAwake = true, sound = true, status = "off", unseen = 0
+    var keepAwake = true, sound = true, notify = true, askedToNotify = false, status = "off", unseen = 0
     var onEvent: (([String: Any]) -> Void)?          // for the window check
+
+    /// Shows a notification: title, text, and the view to open when it's clicked. The window check replaces it.
+    lazy var alert: (String, String, String) -> Void = { [weak self] in self?.post($0, $1, opens: $2) }
+    private let center = Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
 
     init(coreFile: URL) { self.coreFile = coreFile }
 
     func start() {
         signal(SIGPIPE, SIG_IGN)
+        center?.delegate = self
         makeMenus()
         ui = Interface { [weak self] what, d in self?.tell(d.merging(["do": what]) { $1 }) }
         ui.export = { [weak self] in self?.export() }
@@ -33,7 +39,11 @@ final class Controller: NSObject, NSApplicationDelegate {
         return true
     }
     func applicationSupportsSecureRestorableState(_ s: NSApplication) -> Bool { true }
-    func applicationDidBecomeActive(_ n: Notification) { unseen = 0; NSApp.dockTile.badgeLabel = nil }
+    func applicationDidBecomeActive(_ n: Notification) {
+        unseen = 0
+        NSApp.dockTile.badgeLabel = nil
+        center?.removeAllDeliveredNotifications()
+    }
     func applicationWillTerminate(_ n: Notification) { ui.flush(); try? toCore?.close() }     // the core stops when its input ends
 
     // MARK: the core
@@ -90,6 +100,11 @@ final class Controller: NSObject, NSApplicationDelegate {
             let s = e["data"] as? [String: Any]
             keepAwake = s?["awake"] as? Bool ?? true
             sound = s?["sound"] as? Bool ?? true
+            notify = s?["notify"] as? Bool ?? true
+            if notify, !askedToNotify, s?["watch"] as? [String] ?? [] != [] {      // asks only once there's something to notify about
+                askedToNotify = true
+                center?.requestAuthorization(options: [.alert, .badge]) { _, _ in }
+            }
             updateActivity()
         case "entry":
             guard e["new"] as? Bool == true, let m = e["item"] as? [String: Any],
@@ -99,9 +114,31 @@ final class Controller: NSObject, NSApplicationDelegate {
                 unseen += 1
                 NSApp.dockTile.badgeLabel = String(unseen)
                 NSApp.requestUserAttention(.informationalRequest)
+                if notify {
+                    let official = m["kind"] as? String == "notice", channel = m["channel"] as? String ?? ""
+                    alert(official ? "Notice from Bottle's admins" : "Flagged message" + (channel.isEmpty ? "" : " in \(channel)"),
+                          String((m["text"] as? String ?? "").prefix(300)), official ? "all" : "watch")
+                }
             }
         default: break
         }
+    }
+
+    // MARK: notifications
+
+    private func post(_ title: String, _ text: String, opens view: String) {
+        let c = UNMutableNotificationContent()
+        c.title = title
+        c.body = text
+        c.threadIdentifier = "messages"
+        c.userInfo = ["view": view]
+        center?.requestAuthorization(options: [.alert, .badge]) { [weak self] ok, _ in         // only asks the first time
+            if ok { self?.center?.add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil)) }
+        }
+    }
+    func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let view = r.notification.request.content.userInfo["view"] as? String ?? "all"
+        DispatchQueue.main.async { self.ui.open(view); done() }
     }
 
     func updateActivity() {

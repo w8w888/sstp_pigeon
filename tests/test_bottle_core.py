@@ -502,7 +502,7 @@ class Saved(Base):
     def test_defaults(self):
         self.dir.mkdir()
         d = c.Settings(self.dir).data
-        self.assertEqual((d["watch"], d["persist"]), ([], True))
+        self.assertEqual((d["watch"], d["persist"], d["notify"]), ([], True, True))
 
     def test_persistent_logs_off(self):
         a = self.app()

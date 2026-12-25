@@ -35,7 +35,7 @@ struct Message {
 
 struct Channel: Equatable {
     let name, info, ghost, users: String
-    var wanted, joined, open: Bool
+    var wanted, joined, open: Bool, live = true         // live: connected, so the counts are current
     let nopost, warnpost: Bool
     init(_ d: Dict) {
         func s(_ k: String) -> String { d[k] as? String ?? "" }
@@ -46,7 +46,7 @@ struct Channel: Equatable {
     static let english = ["更新情報": "Site updates", "駅前繁華街": "Station downtown", "海浜公園街": "Seaside park", "学園街": "School town", "山の温泉街": "Mountain hot springs"]
     var title: String { Channel.english[name].map { "\(name) (\($0))" } ?? name }
     var detail: String {
-        [Channel.english[name], "\(users) here", wanted && !joined ? "joining…" : nil, nopost ? "read-only" : nil].compactMap { $0 }.joined(separator: ", ")
+        [Channel.english[name], live ? "\(users) here" : nil, live && wanted && !joined ? "joining…" : nil, nopost ? "read-only" : nil].compactMap { $0 }.joined(separator: ", ")
     }
 }
 
@@ -239,7 +239,9 @@ final class MessageList: NSScrollView, NSTableViewDataSource, NSTableViewDelegat
     required init?(coder: NSCoder) { fatalError() }
 
     private var width: CGFloat { max(260, table.tableColumns[0].width) }
-    private var bottom: CGFloat { max(0, table.frame.height - contentView.bounds.height + contentInsets.bottom) }
+    private var tall: CGFloat { rows.isEmpty ? 0 : table.rect(ofRow: rows.count - 1).maxY }        // the table itself may be stretched to fill the window
+    private var top: CGFloat { -contentInsets.top }                                               // the list runs under the toolbar
+    private var bottom: CGFloat { max(top, tall - contentView.bounds.height + contentInsets.bottom) }
     var atEnd: Bool { bottom - contentView.bounds.minY < 60 }
     @objc private func scrolled() { if !moving, contentView.bounds.size == size { stuck = atEnd } }
     @objc private func resized() {
@@ -268,7 +270,7 @@ final class MessageList: NSScrollView, NSTableViewDataSource, NSTableViewDelegat
 
     /// Shows the current items. `changed` is a message whose card needs drawing again.
     func show(_ keep: Keep = .asIs, changed: Int? = nil) {
-        let stick = keep == .end || keep == .asIs && stuck, fromEnd = table.frame.height - contentView.bounds.minY
+        let stick = keep == .end || keep == .asIs && stuck, fromEnd = tall - contentView.bounds.minY
         var new: [Row] = more ? [.older] : [], day = ""
         for m in items.values.sorted(by: { $0.id < $1.id }) {
             let d = m.at.formatted(.dateTime.weekday(.wide).month(.wide).day().year())
@@ -288,7 +290,7 @@ final class MessageList: NSScrollView, NSTableViewDataSource, NSTableViewDelegat
         }
         table.layoutSubtreeIfNeeded()
         if stick { toEnd() } else if keep == .place {
-            contentView.scroll(to: NSPoint(x: 0, y: max(0, table.frame.height - fromEnd)))
+            contentView.scroll(to: NSPoint(x: 0, y: max(top, tall - fromEnd)))
             reflectScrolledClipView(contentView)
         }
         empty.isHidden = !items.isEmpty

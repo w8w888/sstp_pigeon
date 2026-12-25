@@ -26,14 +26,14 @@ To have messages performed, also run a ghost program that listens for SSTP on po
 
 The first time, press **Get started…** to get an anonymous ID from Bottle.
 
-- **Channels:** tick the ones to join. They're rejoined next time.
+- **Channels:** tick the ones to join. They're rejoined next time. Click a channel's row to see only its messages.
 - **Dialogue:** write who says what. *Main* is the main character and *Partner* is the sidekick. *Face* is the picture number: 0 is normal, and 10 is normal for the partner.
 - **Script:** write the SakuraScript yourself. Tags Bottle doesn't allow are blocked.
 - **For ghost:** the main character's name the message is written for, or blank for the channel's usual ghost.
 - **Try on my ghost:** performs it on this Mac only.
 - **Send…:** shows a preview and asks first. A sent message is public and can't be taken back.
 - **Vote** is for a message you enjoyed. **Agree** is a lighter "me too".
-- **Flagged:** messages that mention words you list in Settings, which starts empty. The Dock icon shows a count.
+- **Flagged:** messages that mention words you list in Settings, which starts empty. You get a notification, a sound and a count on the Dock icon.
 - **Persistent logs** (in Settings, on by default): keeps messages after you quit. When off, new messages are forgotten when you quit. Ones already saved stay until you delete the log, and turning it back on saves the current session.
 
 Closing the window keeps it receiving. Quit it to disconnect.

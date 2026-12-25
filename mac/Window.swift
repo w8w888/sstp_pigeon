@@ -30,7 +30,9 @@ final class Sidebar: NSViewController, NSTableViewDataSource, NSTableViewDelegat
     let why = label("", size: 11, color: .secondaryLabelColor, wraps: true)
     lazy var connect = Button("Connect") { [weak self] in self?.connecting() }
     private(set) var items: [Item] = []
-    var chosen: (String) -> Void = { _ in }, ticked: (String, Bool) -> Void = { _, _ in }, connecting: () -> Void = {}
+    private var picked = Item.view("all"), loading = false
+    /// A view and a channel; one of them is always the default.
+    var chosen: (String, String) -> Void = { _, _ in }, ticked: (String, Bool) -> Void = { _, _ in }, connecting: () -> Void = {}
 
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 240, height: 700))
@@ -67,14 +69,34 @@ final class Sidebar: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         var new: [Item] = [.title("Messages")] + Sidebar.views.map { .view($0.0) } + [.title("Channels")]
         if let hint { new.append(.hint(hint)) } else { new += channels.map { .channel($0) } }
         guard new != items else { return }
-        let row = max(1, table.selectedRow)
         items = new
+        loading = true
         table.reloadData()
+        loading = false
+        pick(picked)
+    }
+    /// Selects a view or channel, or All if it's no longer listed.
+    func pick(_ i: Item) {
+        let row = items.firstIndex { Sidebar.same($0, i) } ?? 1
+        loading = true
         table.selectRowIndexes([row], byExtendingSelection: false)
+        loading = false
+        tell()
+    }
+    private static func same(_ a: Item, _ b: Item) -> Bool {
+        if case .channel(let x) = a, case .channel(let y) = b { return x.name == y.name }
+        return a == b
+    }
+    private func tell() {
+        guard items.indices.contains(table.selectedRow) else { return }
+        picked = items[table.selectedRow]
+        switch picked { case .view(let id): chosen(id, ""); case .channel(let c): chosen("all", c.name); default: break }
     }
     func numberOfRows(in t: NSTableView) -> Int { items.count }
     func tableView(_ t: NSTableView, isGroupRow row: Int) -> Bool { if case .title = items[row] { return true }; return false }
-    func tableView(_ t: NSTableView, shouldSelectRow row: Int) -> Bool { if case .view = items[row] { return true }; return false }
+    func tableView(_ t: NSTableView, shouldSelectRow row: Int) -> Bool {
+        switch items[row] { case .view, .channel: return true; default: return false }
+    }
     func tableView(_ t: NSTableView, heightOfRow row: Int) -> CGFloat {
         switch items[row] { case .title: return 28; case .view: return 30; case .channel: return 42; case .hint: return 26 }
     }
@@ -111,7 +133,7 @@ final class Sidebar: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         return cell
     }
     func tableViewSelectionDidChange(_ n: Notification) {
-        if items.indices.contains(table.selectedRow), case .view(let id) = items[table.selectedRow] { chosen(id) }
+        if !loading { tell() }
     }
     @objc func tick(_ b: NSButton) {
         let row = table.row(for: b)
@@ -438,7 +460,8 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
         let grid = NSGridView(views: [
             [label("Your ghost performs:"), play],
             [label("Flag messages that mention:"), stack(.vertical, [words, soft("One word or name per line.")], gap: 4)],
-            [NSGridCell.emptyContentView, tick("sound", "Play a sound when one is flagged")],
+            [NSGridCell.emptyContentView, stack(.vertical, [tick("sound", "Play a sound when one is flagged"), tick("notify", "Show a notification when one is flagged"),
+                                                            soft("macOS asks you to allow these the first time. You can change it later in System Settings, under Notifications.")], gap: 6)],
             [label("Connection:"), stack(.vertical, [tick("autoconnect", "Connect when the app opens"), tick("awake", "Keep the Mac awake while connected"), soft("Closing the lid still puts it to sleep.")], gap: 6)],
             [label("Log:"), logs]])
         grid.column(at: 0).xPlacement = .trailing
@@ -477,7 +500,7 @@ final class Interface: NSObject, NSToolbarDelegate {
     let search = NSSearchToolbarItem(itemIdentifier: .init("search")), split = NSSplitViewController()
     private let core: (String, Dict) -> Void
     private(set) var channels: [Channel] = [], state: Dict = ["status": "off"], options: Dict = [:]
-    private var people: Int?, view = "all", text = "", seq = 0, loaded = false, clock: Timer?
+    private var people: Int?, view = "all", channel = "", text = "", seq = 0, loaded = false, clock: Timer?
     var export: () -> Void = {}
     /// Shows a question over the window; the first button means yes. The window check replaces it.
     lazy var present: (NSAlert, @escaping (Bool) -> Void) -> Void = { [weak self] a, done in
@@ -524,7 +547,12 @@ final class Interface: NSObject, NSToolbarDelegate {
         search.searchField.target = self
         search.searchField.action = #selector(searched)
         search.searchField.placeholderString = "Search the log"
-        sidebar.chosen = { [weak self] v in guard let self, v != self.view else { return }; self.view = v; self.look() }
+        sidebar.chosen = { [weak self] v, c in
+            guard let self, v != self.view || c != self.channel else { return }
+            self.view = v; self.channel = c
+            self.search.searchField.placeholderString = c.isEmpty ? "Search the log" : "Search this channel"
+            self.look()
+        }
         sidebar.connecting = { [weak self] in self?.connect() }
         sidebar.ticked = { [weak self] name, on in
             guard let self, let i = self.channels.firstIndex(where: { $0.name == name }) else { return }
@@ -586,7 +614,7 @@ final class Interface: NSObject, NSToolbarDelegate {
         window.subtitle = name
     }
     private func drawChannels() {
-        sidebar.show(channels, hint: status != "on" ? "Connect to see them." : channels.isEmpty ? "Bottle didn't list any." : nil)
+        sidebar.show(channels, hint: !channels.isEmpty ? nil : status == "on" ? "Bottle didn't list any." : "Connect to see them.")
         compose.show(channels)
     }
     private func connect() {
@@ -634,11 +662,20 @@ final class Interface: NSObject, NSToolbarDelegate {
     // The log
     func look(before: Int? = nil) {
         seq += 1
-        var c: Dict = ["view": view, "channel": "", "text": text, "seq": seq]
+        var c: Dict = ["view": view, "channel": channel, "text": text, "seq": seq]
         if let before { c["before"] = before }
         core("search", c)
     }
-    private func fits(_ m: Message) -> Bool { text.isEmpty && (view == "all" || view == "watch" && m.watch || view == "sent" && m.kind == "sent") }
+    /// Brings the window forward with this view, ready to read. For a clicked notification.
+    func open(_ v: String) {
+        window.makeKeyAndOrderFront(nil)
+        if !text.isEmpty { search.searchField.stringValue = ""; text = ""; look() }
+        sidebar.pick(.view(v))
+    }
+    private func fits(_ m: Message) -> Bool {
+        if !channel.isEmpty { return text.isEmpty && m.channel == channel && m.kind != "event" }
+        return text.isEmpty && (view == "all" || view == "watch" && m.watch || view == "sent" && m.kind == "sent")
+    }
 
     /// News from the core.
     func receive(_ e: Dict) {
@@ -646,7 +683,7 @@ final class Interface: NSObject, NSToolbarDelegate {
         switch e["event"] as? String {
         case "state":
             state = e
-            if status != "on" { for i in channels.indices { channels[i].open = false; channels[i].joined = false } }
+            if status != "on" { for i in channels.indices { channels[i].open = false; channels[i].joined = false; channels[i].live = false } }
             drawState(); drawChannels()
             if status == "needs_id", let s = e["text"] as? String, !s.isEmpty { askForID(s) }
         case "people": people = e["total"] as? Int; drawState()
@@ -661,7 +698,7 @@ final class Interface: NSObject, NSToolbarDelegate {
             let new = (e["items"] as? [Dict] ?? []).compactMap { Message($0) }, older = e["before"] is Int
             loaded = true
             list.more = e["more"] as? Bool ?? false
-            list.empty.stringValue = !text.isEmpty || view != "all" ? "Nothing in the log matches." : "Nothing here yet. Join a channel, and messages will appear as people send them. It can be quiet for hours."
+            list.empty.stringValue = !text.isEmpty || view != "all" ? "Nothing in the log matches." : !channel.isEmpty ? "No messages from this channel in the log yet." : "Nothing here yet. Join a channel, and messages will appear as people send them. It can be quiet for hours."
             if older { new.forEach { list.put($0) } } else { list.replace(new) }
             list.show(older ? .place : .end)
         case "entry":

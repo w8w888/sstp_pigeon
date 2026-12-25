@@ -7,6 +7,8 @@ import AppKit
         let here = URL(fileURLWithPath: CommandLine.arguments[1]), pictures = CommandLine.arguments[2]
         NSApplication.shared.setActivationPolicy(.prohibited)
         let c = Controller(coreFile: here.appendingPathComponent("tests/pretend_core.py"))
+        var alerts: [(title: String, text: String, view: String)] = []
+        c.alert = { alerts.append(($0, $1, $2)) }       // notifications wait here too
         c.start()
         let ui = c.ui!, list = ui.list, compose = ui.compose, side = ui.sidebar
         var asked: NSAlert?, answer: (Bool) -> Void = { _ in }
@@ -58,6 +60,7 @@ import AppKit
         await until("vote count") { shown().contains("Vote 3") }
         await until("message text stays plain text") { shown().contains("<img src=x onerror=alert(1)><b>太字</b>") }
         await until("mention is flagged") { cards().filter { $0.message.watch }.count == 1 }
+        await until("one notification, for the flagged message") { alerts.count == 1 && alerts[0].title == "Flagged message in 駅前繁華街" && alerts[0].text.contains("手紙") && alerts[0].view == "watch" }
         await until("read-only channel isn't offered") { open().count == 2 && !open().contains("更新情報") }
         await until("Send is off with nothing written") { !compose.send.isEnabled }
         await until("every message fits its row") { fitting() }
@@ -102,6 +105,19 @@ import AppKit
         await until("flagged view") { cards().count == 1 && cards()[0].message.watch }
         choose("all")
         await until("back to all") { cards().count == 5 }
+        func channel(_ name: String) { side.table.selectRowIndexes([side.items.firstIndex { if case .channel(let x) = $0 { return x.name == name }; return false }!], byExtendingSelection: false) }
+        func arrive(_ id: Int, _ where: String) { ui.receive(["event": "entry", "new": true, "item": ["id": id, "at": 1_900_000_000.0, "kind": "message", "mid": "y\(id)", "channel": `where`, "text": "やあ", "script": ""]]) }
+        channel("学園街")
+        await until("clicking a channel shows only its messages") { cards().map { $0.message.channel } == ["学園街"] }
+        await until("a short list starts below the toolbar") { list.contentInsets.top > 20 && list.contentView.bounds.minY == -list.contentInsets.top }
+        arrive(9001, "駅前繁華街"); arrive(9002, "学園街")
+        await until("only that channel's new messages are added") { cards().map { $0.message.id }.contains(9002) && cards().count == 2 }
+        ui.search.searchField.stringValue = "こたつ"; ui.searched()
+        await until("search stays inside the channel") { cards().isEmpty && !list.empty.isHidden }
+        ui.open("watch")
+        await until("a clicked notification opens Flagged") { cards().count == 1 && cards()[0].message.watch && ui.search.searchField.stringValue.isEmpty }
+        choose("all")
+        await until("all messages again") { cards().count == 5 }
         let ticks = side.items.indices.compactMap { (side.table.view(atColumn: 0, row: $0, makeIfNecessary: true)?.subviews.first as? NSStackView)?.views.first as? NSButton }
         press(ticks[1])
         await until("leaving a channel") { open() == ["駅前繁華街"] }
@@ -115,8 +131,14 @@ import AppKit
         press(ui.settings.wipe)
         await until("asks before deleting the log") { asked!.messageText.contains("Delete") && asked!.buttons[0].keyEquivalent == "" }
         answer(false)
+        channel("学園街")
         press(side.connect)
         await until("disconnects") { side.state.stringValue == "Not connected" && !compose.send.isEnabled }
+        await until("channels stay readable while disconnected") { cards().map { $0.message.channel } == ["学園街"] && !words(side.table).contains("here") }
+        choose("all")
+        await until("all messages while disconnected") { cards().count == 5 }
+        press(ui.settings.ticks["notify"]!)
+        await until("notifications can be turned off") { ui.options["notify"] as? Bool == false && !c.notify }
         ui.window.setContentSize(NSSize(width: 800, height: 560))
         await until("still at the newest message when made smaller") { list.atEnd }
         await picture("6-small")
