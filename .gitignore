@@ -1,0 +1,16 @@
+# Private data: never commit
+luid
+lock
+settings.json
+*.sqlite3*
+*.tsv
+*.log
+
+# Ghosts and their packages
+*.nar
+
+# Build leftovers
+__pycache__/
+*.pyc
+*.app/
+.DS_Store
