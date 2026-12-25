@@ -33,14 +33,20 @@ class Server(FakeBottle):
     def __init__(self):
         super().__init__(hold=0)
         self.echo, self.answer, self.votes, self.gone = True, "ok", 3, threading.Event()
-        self.n, self.drops = 0, 0
+        self.n, self.drops, self.beat = 0, 0, 1        # beat: seconds between blank lines; keep it longer than Link.TICK, as on the real server
 
     def on_slpp(self, conn):
         self.slpp.append(read_http(conn))
         self.gone = gone = threading.Event()
         self.live = conn
         conn.sendall(b"HTTP/1.0 200 OK\r\n\r\n")
-        gone.wait(30)
+        end = time.monotonic() + 30
+        while time.monotonic() < end and not gone.wait(self.beat or 0.2):
+            if self.beat:
+                try:
+                    conn.sendall(b"\r\n")
+                except OSError:
+                    return
 
     def push(self, *blocks):
         self.live.sendall(sj(*blocks))
@@ -400,6 +406,17 @@ class Connection(Base):
         self.server.push(m, ["broadcastMessage", "MID: m2", "Channel: " + ST, r"Script: \hま\e"])
         self.win.wait("entry", lambda e: e["item"]["mid"] == "m2")
         self.assertEqual([r["mid"] for r in self.rows() if r["kind"] == "message"], ["m1", "m2"])
+
+    def test_quiet_is_not_disconnected(self):
+        with mock.patch.object(b, "IDLE_LIMIT", 0.7), mock.patch.object(c.Link, "TICK", 0.05):
+            self.a = self.app(channels=[ST])
+            self.server.beat = 0.2
+            self.a.command({"do": "hello"})
+            self.win.wait("state", lambda e: e["status"] == "on")
+            time.sleep(2)
+            self.assertEqual((self.a.now["status"], len(self.server.slpp)), ("on", 1))
+            self.server.beat = None             # now it really is dead
+            self.assertIn("nothing received", self.win.wait("state", lambda e: e["status"] == "waiting")["text"])
 
     def test_changing_channels(self):
         self.online(ST)

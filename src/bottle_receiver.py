@@ -32,7 +32,7 @@ SSP_ADDR = ("127.0.0.1", 9801)
 DATA_DIR = Path.home() / "Library" / "Application Support" / "Bottle Receiver"
 
 ENC = "cp932"               # Windows Shift_JIS, as Bottle uses
-IDLE_LIMIT = 6 * 60         # the server sends something every 5 minutes
+IDLE_LIMIT = 3 * 60         # the server sends at least a blank line about once a minute
 RETRY_WAITS = [60, 120, 240, 480, 900, 900, 900, 900]
 STABLE_AFTER = 10 * 60      # a connection this long resets the retry count
 MAX_COMMAND = 256 * 1024
@@ -89,6 +89,7 @@ class BlockReader:
         self.buf = b""
         self.lines = []
         self.size = 0
+        self.heard = time.monotonic()   # when anything last arrived, even a blank line
 
     def next_block(self):
         while True:
@@ -106,11 +107,12 @@ class BlockReader:
             try:
                 data = self.sock.recv(8192)
             except socket.timeout:
-                raise Quiet("nothing received for 6 minutes")
+                raise Quiet("nothing received for 3 minutes")
             except OSError as e:
                 raise Disconnected(str(e))
             if not data:
                 raise Disconnected("the server closed the connection")
+            self.heard = time.monotonic()
             self.buf += data
 
 

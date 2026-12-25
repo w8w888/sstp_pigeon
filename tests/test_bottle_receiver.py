@@ -64,10 +64,11 @@ def read_http(c):
 
 
 class FakeBottle:
-    def __init__(self, stream=b"", accept_entry=True, confirm=True, hold=0.3, chunk=None):
+    def __init__(self, stream=b"", accept_entry=True, confirm=True, hold=0.3, chunk=None, beat=None):
         self.requests, self.slpp, self.live = [], [], None
         self.stream, self.accept_entry, self.confirm = stream, accept_entry, confirm
         self.hold, self.chunk = hold, chunk
+        self.beat = beat                # seconds between blank lines, which the real server sends about once a minute
         self.joined = threading.Event()
         self.cgi = b.Cgi("127.0.0.1", serve(self.on_cgi))
         self.connect = functools.partial(b.connect_slpp, host="127.0.0.1", port=serve(self.on_slpp))
@@ -101,7 +102,11 @@ class FakeBottle:
         for i in range(0, len(self.stream), step):
             c.sendall(self.stream[i:i + step])
             time.sleep(0.0005)
-        time.sleep(self.hold)
+        end = time.monotonic() + self.hold
+        while self.beat and time.monotonic() < end:
+            c.sendall(b"\r\n")
+            time.sleep(self.beat)
+        time.sleep(max(0, end - time.monotonic()))
 
     def commands(self):
         return [b.first(b.parse_pairs(body.split("\r\n")), "Command") for _, body in self.requests]
@@ -281,9 +286,16 @@ class Sessions(unittest.TestCase):
             fake = FakeBottle(hold=5)
             r = b.Receiver(fake.cgi, LUID, None, lambda s: None, fake.connect)
             t = time.monotonic()
-            with self.assertRaisesRegex(b.Disconnected, "6 minutes"):
+            with self.assertRaisesRegex(b.Disconnected, "nothing received"):
                 r.session(lambda ch: ["学園街"])
             self.assertLess(time.monotonic() - t, 3)
+
+    def test_blank_lines_keep_a_quiet_connection_open(self):
+        with mock.patch.object(b, "IDLE_LIMIT", 0.4):
+            fake = FakeBottle(hold=1.5, beat=0.1)
+            r = b.Receiver(fake.cgi, LUID, None, lambda s: None, fake.connect)
+            with self.assertRaisesRegex(b.Disconnected, "server closed"):       # only when the server ends it
+                r.session(lambda ch: ["学園街"])
 
     def test_reconnects_slowly_with_the_same_id_then_gives_up(self):
         fake, waits = FakeBottle(hold=0), []

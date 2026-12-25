@@ -511,15 +511,12 @@ class Link(b.Receiver):
             self.report()
             if self.wanted:
                 self.rejoin()
-            quiet_since = time.monotonic()
             while not self.stop.is_set():
                 sock.settimeout(self.TICK)
                 try:
-                    block = reader.next_block()
-                    quiet_since = time.monotonic()
-                    self.handle(block)
+                    self.handle(reader.next_block())
                 except Quiet:
-                    if time.monotonic() - quiet_since > b.IDLE_LIMIT:
+                    if time.monotonic() - reader.heard > b.IDLE_LIMIT:
                         raise
                 if self.woke:           # the Mac was asleep, so this connection is probably dead
                     self.woke = False
