@@ -40,7 +40,7 @@ At the top of the window, search looks through everything in your log, or just t
 By default, your ghost performs every message as it arrives. In Settings (in the Pigeon menu), you can choose:
 
 - **Every message**
-- **Only messages written for it, or for any ghost**
+- **Only messages written for it**, which skips messages for other ghosts and ones that don't name a ghost
 - **Nothing**, which just shows messages in Pigeon
 
 Some messages ask for poses your ghost doesn't have. Pigeon leaves those out, so your ghost says the words without changing pose.

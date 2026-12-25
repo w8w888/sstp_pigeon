@@ -341,13 +341,14 @@ class Receiving(Base):
 
     def test_play_choices(self):
         self.online(play="own")
-        self.msg("m1", "ひとつ", "IfGhost: なる"); self.msg("m2", "ふたつ", "IfGhost: sakura"); self.msg("m3", "みっつ")
-        self.assertEqual([re.search("ひとつ|ふたつ|みっつ", h).group() for h in self.heard(2)], ["ふたつ", "みっつ"])
+        self.msg("m1", "ひとつ", "IfGhost: なる"); self.msg("m2", "みっつ"); self.msg("m3", "ふたつ", "IfGhost: sakura")
+        self.a.stage.q.join()
+        self.assertEqual([re.search("ひとつ|ふたつ|みっつ", h).group() for h in self.heard(1)], ["ふたつ"])
         self.a.command({"do": "settings", "data": {"play": "none"}})
         self.msg("m4", "よっつ")
         self.a.stage.q.join()
         self.a.command({"do": "play", "id": self.a.log.by_mid("m1")["id"]})
-        self.assertIn("ひとつ", self.heard(3)[2])
+        self.assertIn("ひとつ", self.heard(2)[1])
 
     def shell(self, text="", *files):
         folder = self.dir.parent / "影 shell, 1"

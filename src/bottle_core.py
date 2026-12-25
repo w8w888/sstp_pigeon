@@ -486,7 +486,9 @@ class Stage(b.Speaker):
         if not asked:
             if play == "none":
                 return
-            if play == "own" and ghost:
+            if play == "own":
+                if not ghost:
+                    return              # written for no ghost in particular
                 name = ghost_on_screen(self.addr)
                 if name and folded(name) != folded(ghost):
                     return

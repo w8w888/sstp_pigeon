@@ -437,7 +437,7 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
     lazy var wipe = Button("Delete the Log…") { [weak self] in self?.wiping() }
     var core: (String, Dict) -> Void = { _, _ in }, wiping: () -> Void = {}
     private var now: Dict = [:]
-    static let plays = [("all", "Every message"), ("own", "Only messages written for it, or for any ghost"), ("none", "Nothing (just show them here)")]
+    static let plays = [("all", "Every message"), ("own", "Only messages written for it"), ("none", "Nothing (just show them here)")]
 
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 520, height: 400), styleMask: [.titled, .closable], backing: .buffered, defer: true)
