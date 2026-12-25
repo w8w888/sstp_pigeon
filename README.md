@@ -52,6 +52,14 @@ The app says who it is in every request. It reconnects slowly (1 minute, rising 
 
 Your ID, settings and log stay in `~/Library/Application Support/Bottle Receiver/`, outside this repository. **Export…** writes the log as tab-separated text.
 
+## Security
+
+Messages come from strangers, over a connection Bottle doesn't encrypt, so anyone on the network path can read or change them, and can copy your ID.
+
+- Only the tags Bottle allows reach the ghost. Anything else is shown but not performed.
+- Messages are drawn as plain text. Links open only after you confirm the real site.
+- The app doesn't listen on the network.
+
 ## Files
 
 | Path | What it does |

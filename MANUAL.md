@@ -31,7 +31,7 @@ Under each message:
 - **Copy Script** copies the message as a script.
 - **Vote** says you enjoyed it. **Agree** is a lighter "me too". Both count right away and can't be undone.
 
-If a message has a link, Pigeon shows you the full address and asks before opening it.
+If a message has a link, Pigeon shows you the address and the site it really goes to, and asks before opening it.
 
 At the top of the window, search looks through everything in your log, or just the channel you're viewing. **Show Older Messages** appears at the top of a long list.
 
@@ -147,6 +147,12 @@ It's kept with your settings and log in this folder:
 `~/Library/Application Support/Bottle Receiver`
 
 To move to a new Mac, quit Pigeon and copy that folder to the same place there. Use Pigeon on only one Mac at a time, because Bottle allows one connection per ID.
+
+## Staying safe
+
+Anyone can write on Bottle, so Pigeon treats every message as untrusted. It only passes along the tags Bottle allows, which can't open websites, run programs or change your files.
+
+**Bottle's connection isn't encrypted.** Someone on the same network, such as public Wi-Fi, could read messages, copy your ID or fake messages. Pigeon can't change that, so use a network you trust.
 
 ## Being a good guest
 

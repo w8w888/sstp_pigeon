@@ -81,6 +81,17 @@ def first(pairs, key, default=""):
     return pairs.get(key.lower(), [default])[0]
 
 
+def number(text):
+    """A plain count, or None. int() alone fails on some digits (such as a circled 1) and takes huge ones."""
+    return int(text) if re.fullmatch(r"[0-9]{1,9}", text) else None
+
+
+def head_count(entry):
+    """'name (number of people)' -> (name, number or None)."""
+    m = re.search(r"\(([0-9]{1,9})\)$", entry.rstrip())
+    return (entry[:m.start()].rstrip(), int(m[1])) if m else (entry, None)
+
+
 class BlockReader:
     """Splits the server's stream into blocks separated by blank lines."""
 
@@ -119,14 +130,14 @@ class BlockReader:
 # ------------------------------------------------- script checks and conversion
 # Mirrors tagpat.txt from SSTP Bottle Client 2.75: a tag is allowed only if listed.
 
-_ARG = r"\[((?:\\.|[^\]\\])*)\]"
+_ARG = r"\[((?:\\.|[^\]\\]){0,2000})\]"      # the limits here keep a hostile message from being slow to read
 _TAG = re.compile(
     r"\\(?:"
     r"(?P<esc>[\\%\]])"
     r"|(?P<url>URL(?:" + _ARG.replace("(", "(?:", 1) + r")+)"
-    r"|s\[-?\d+\]|s\d"
+    r"|s\[-?[0-9]{1,9}\]|s[0-9]"
     r"|n\[half\]|n(?!\[)"
-    r"|w\d"
+    r"|w[0-9]"
     r"|_[sq](?!\[)"
     r"|[huetc](?!\[)"
     r")"
@@ -157,6 +168,11 @@ def _url_to_text(tag):
     return ("\\_q" + text + "\\_q" if text else ""), [u for u, _ in pairs]
 
 
+def apart(script, end):
+    """What to leave where a tag was dropped: a tiny pause if a bracket follows, or it would join the tag before."""
+    return "\\w1" if script[end:end + 1] == "[" else ""
+
+
 def prepare_script(script):
     """Check a script and convert it for SSP.
 
@@ -178,7 +194,7 @@ def prepare_script(script):
                 if url_at is not None:
                     out[url_at] = ""        # only the last \URL counts
                 url_at = len(out)
-                out.append(text)
+                out += [text, apart(script, m.end())]
             elif m.group("esc") == "]":
                 out.append("]")
             else:
@@ -203,19 +219,21 @@ def readable(script):
     t = re.sub(r"\\n(?:\[half\])?|\\[hu]", " / ", t)
     t = re.sub(r"\\(?:s\[-?\d+\]|s\d|w\d|_[sq]|[etc])", "", t)
     t = re.sub(r"\\(.)", r"\1", t)
-    return re.sub(r"(?:\s*/\s*)+", " / ", clean(t)).strip(" /")
+    return " / ".join(p.strip() for p in clean(t).split("/") if p.strip())
 
 
 # ------------------------------------------------------------- passing on to SSP
 
 def sstp_request(script, channel, ghost):
+    # UTF-8, because Utatane tries that first whatever Charset says. Some Shift_JIS text is also valid
+    # UTF-8 with a backslash in a new place, so a tag that was never checked could appear.
     sender = "SSTP Bottle / " + clean(channel) + (" / " + clean(ghost) if ghost else "")
     # nobreak: let the ghost finish the previous message first.
     lines = ["SEND SSTP/1.4", "Sender: " + sender, "Option: nobreak", "Script: " + script]
     if ghost:
         lines.append("X-Bottle-IfGhost: " + clean(ghost))
-    lines += ["Charset: Shift_JIS", "", ""]
-    return "\r\n".join(lines).encode(ENC, "replace")
+    lines += ["Charset: UTF-8", "", ""]
+    return "\r\n".join(lines).encode("utf-8", "replace")
 
 
 def send_sstp(request, addr=SSP_ADDR, timeout=30):
@@ -381,10 +399,7 @@ class Cgi:
 
     def channels(self, luid):
         p = self.call("getChannels", luid)
-        try:
-            count = min(int(first(p, "Count", "0")), 200)
-        except ValueError:
-            count = 0
+        count = min(number(first(p, "Count").strip()) or 0, 200)
         return [{"name": first(p, "CH%d_name" % i), "info": clean(first(p, "CH%d_info" % i)),
                  "users": clean(first(p, "CH%d_count" % i, "?")),
                  "ghost": clean(first(p, "CH%d_ghost" % i)),
@@ -478,7 +493,7 @@ class Receiver:
         return False
 
     def on_message(self, p):
-        script = first(p, "Script")
+        script = first(p, "Script")[:MAX_SCRIPT + 1]        # still too long to be performed
         if not script or self.is_repeat(p):
             return
         channel, ghost = first(p, "Channel"), first(p, "IfGhost")
@@ -487,7 +502,7 @@ class Receiver:
         self.pass_on(script, channel, ghost)
 
     def on_notice(self, p):
-        script, dialog = first(p, "Script"), first(p, "DialogMessage")
+        script, dialog = first(p, "Script")[:MAX_SCRIPT + 1], first(p, "DialogMessage")[:MAX_SCRIPT]
         if not (script or dialog) or self.is_repeat(p):
             return
         self.say("\a*** NOTICE FROM BOTTLE'S ADMINS ***")
@@ -508,7 +523,7 @@ class Receiver:
 
     def on_channel_list(self, p):
         # Entries look like "name (number of people)".
-        self.confirmed = [re.sub(r"\s*\(\d+\)\s*$", "", e) for e in p.get("entry", [])]
+        self.confirmed = [head_count(e)[0] for e in p.get("entry", [])]
         if self.wanted and set(self.confirmed) >= set(self.wanted):
             if self.join_deadline is not None:
                 self.say("Joined: " + ", ".join(clean(c) for c in self.wanted)

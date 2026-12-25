@@ -27,6 +27,8 @@ MAX_BYTES = 5000            # our own cap; a few archived messages reach 8000, b
 LONG_BYTES = 750
 SAME_AGAIN = 5 * 60         # an identical message is refused for this long
 PAGE = 100
+MAX_ROWS = 100              # more speech bubbles than this are shown as one long one
+MAX_NAME = 200
 DEFAULTS = {
     "channels": [],         # rejoined at the next start
     "autoconnect": True,
@@ -47,7 +49,7 @@ _SAME = str.maketrans({"\u301c": "\uff5e", "\u2212": "\uff0d", "\u2014": "\u2015
                        "\u00a5": "\uffe5", "\u00a2": "\uffe0", "\u00a3": "\uffe1", "\u00ac": "\uffe2",
                        "\u2022": "\u30fb", "\u2013": "-", "\u00a0": " ", "\u201f": "\u201d"})
 _SEND_URL = re.compile(r"http://[^\s\]\\]+$")
-_TOKEN = re.compile(r"\\URL(?:\[(?:\\.|[^\]\\])*\])+|\\s\[(-?\d+)\]|\\s(\d)|\\n\[half\]|\\w\d|\\([a-zA-Z])|\\_[a-z]"
+_TOKEN = re.compile(r"\\URL(?:\[(?:\\.|[^\]\\]){0,2000}\])+|\\s\[(-?\d+)\]|\\s(\d)|\\n\[half\]|\\w\d|\\([a-zA-Z])|\\_[a-z]"
                     r"|\\(.)|([^\\]+)", re.S)
 
 
@@ -102,7 +104,7 @@ def to_rows(script):
         elif tag.startswith("\\URL"):
             continue
         elif m.group(1) or m.group(2):
-            faces[who] = int(m.group(1) or m.group(2))
+            faces[who] = max(-1, min(99999, int((m.group(1) or m.group(2))[:9])))     # the window can't read huge ones
             if not fresh and rows and rows[-1]["text"].strip():
                 fresh = True
             elif rows and not fresh:
@@ -121,6 +123,14 @@ def to_rows(script):
     for r in rows:
         r["text"] = clean(re.sub(r"\n{3,}", "\n\n", r["text"]).strip().replace("\n", "\ue000")).replace("\ue000", "\n")
     return [r for r in rows if r["text"]]
+
+
+def shown_rows(script):
+    """to_rows, but with the end of a very long exchange run together, so drawing it stays quick."""
+    rows = to_rows(script)
+    if len(rows) > MAX_ROWS:
+        rows[MAX_ROWS - 1:] = [dict(rows[MAX_ROWS - 1], text="\n".join(r["text"] for r in rows[MAX_ROWS - 1:]))]
+    return rows
 
 
 def not_in_rows(script):
@@ -336,12 +346,15 @@ class Log:
 
     def export(self, path):
         """Tab-separated, in the same column order as Bottle's own monthly archives, plus one for yours."""
+        def cell(x):
+            text = re.sub(r"[\t\r\n]", " ", str("" if x is None else x))
+            return "'" + text if text.startswith(("=", "+", "-", "@")) else text    # a spreadsheet would run it
         with self.lock:
             rows = self.db.execute("SELECT * FROM log WHERE kind<>'event' ORDER BY id").fetchall()
         with open(path, "w", encoding="utf-8") as f:
             f.write("Date\tMID\tChannel\tFor ghost\tPeople\tVotes\tAgrees\tScript\tYours\n")
             for r in rows:
-                f.write("\t".join(re.sub(r"[\t\r\n]", " ", str("" if x is None else x)) for x in (
+                f.write("\t".join(cell(x) for x in (
                     time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(r["at"])), r["mid"], r["channel"], r["ghost"],
                     r["people"], r["votes"], r["agrees"], r["script"], "yes" if r["kind"] == "sent" else "")) + "\n")
         return len(rows)
@@ -417,6 +430,8 @@ def poses_in(folder):
     folder = Path(folder)
     try:
         names = sorted(os.listdir(folder))
+        if sum((folder / n).stat().st_size for n in names if n.lower().endswith(".txt")) > 5_000_000:
+            return None
         texts = [(folder / n).read_bytes() for n in names if re.fullmatch(r"(?i)surfaces.*\.txt|alias\.txt", n)]
     except OSError:
         return None
@@ -469,7 +484,7 @@ def only_poses(script, poses):
         if m[3]:
             who = int(m[3] == "u")
         n = m[1] or m[2]
-        return "" if n and int(n) >= 0 and int(n) not in poses[who] else m[0]
+        return b.apart(script, m.end()) if n and int(n) >= 0 and int(n) not in poses[who] else m[0]
     return _POSE_TAG.sub(check, script)
 
 
@@ -552,38 +567,38 @@ class Link(b.Receiver):
                                              open=self.can_post(c["name"])) for c in self.channels])
 
     def on_message(self, p):
-        script = first(p, "Script")
+        script = first(p, "Script")[:b.MAX_SCRIPT + 1]      # still too long to be performed
         if script and not self.is_repeat(p):
-            self.app.arrived("message", script, clean(first(p, "Channel")), clean(first(p, "IfGhost")), first(p, "MID"))
+            self.app.arrived("message", script, *(clean(first(p, k))[:MAX_NAME] for k in ("Channel", "IfGhost", "MID")))
 
     def on_notice(self, p):
-        script, dialog = first(p, "Script"), clean(first(p, "DialogMessage"))
+        script, dialog = first(p, "Script")[:b.MAX_SCRIPT + 1], clean(first(p, "DialogMessage"))[:b.MAX_SCRIPT]
         if (script or dialog) and not self.is_repeat(p):
-            self.app.arrived("notice", script, "", "", first(p, "MID"), dialog)
+            self.app.arrived("notice", script, "", "", clean(first(p, "MID"))[:MAX_NAME], dialog)
 
     def on_channel_list(self, p):
         super().on_channel_list(p)
         for e in p.get("entry", []):
-            m = re.match(r"(.*?)\s*\((\d+)\)\s*$", e)
+            name, people = b.head_count(e)
             for c in self.channels:
-                if m and c["name"] == m.group(1):
-                    c["users"] = m.group(2)
+                if people is not None and c["name"] == name:
+                    c["users"] = str(people)
         self.report()
 
     def handle(self, block):
         cmd, p = block[0].strip().lower(), b.parse_pairs(block[1:])
-        num = first(p, "Num")
-        if cmd == "allusers" and num.isdigit():
-            self.app.emit("people", total=int(num))
-        elif cmd == "channelusers" and num.isdigit():
+        num = b.number(first(p, "Num").strip())
+        if cmd == "allusers" and num is not None:
+            self.app.emit("people", total=num)
+        elif cmd == "channelusers" and num is not None:
             for c in self.channels:
                 if c["name"] == first(p, "Channel"):
-                    c["users"] = num
+                    c["users"] = str(num)
             self.report()
         elif cmd in ("broadcastinformation", "forcebroadcastinformation"):
             kind = {"vote": "votes", "agree": "agrees"}.get(first(p, "Type").lower())
-            if kind and num.isdigit():
-                self.app.counted(first(p, "MID"), kind, int(num))
+            if kind and num is not None:
+                self.app.counted(clean(first(p, "MID"))[:MAX_NAME], kind, num)
         elif cmd == "closechannel":
             name = first(p, "Channel")
             self.wanted = [c for c in self.wanted if c != name]
@@ -593,6 +608,16 @@ class Link(b.Receiver):
             self.report()
         else:
             super().handle(block)
+
+    def take(self, block):
+        """One bad message mustn't end the connection."""
+        try:
+            self.handle(block)
+        except (BottleError, Disconnected):
+            raise
+        except Exception as e:
+            print("message failed: %r" % e, file=sys.stderr)
+            self.app.event("Something from Bottle couldn't be read (%s)." % type(e).__name__)
 
     def rejoin(self):
         try:
@@ -615,7 +640,7 @@ class Link(b.Receiver):
             while not self.stop.is_set():
                 sock.settimeout(self.TICK)
                 try:
-                    self.handle(reader.next_block())
+                    self.take(reader.next_block())
                 except Quiet:
                     if time.monotonic() - reader.heard > b.IDLE_LIMIT:
                         raise
@@ -722,7 +747,7 @@ class App:
         self.emit("state", **self.now)
 
     def shown(self, row):
-        return dict(row, rows=to_rows(row["script"]), links=b.prepare_script(row["script"])[2] if row["script"] else [])
+        return dict(row, rows=shown_rows(row["script"]), links=b.prepare_script(row["script"])[2] if row["script"] else [])
 
     def event(self, text):
         self.emit("entry", item=self.shown(self.log.add("event", text=clean(text))))
@@ -949,8 +974,7 @@ class App:
             back = self.log.get(row["id"])["mid"]
             self.emit("entry", item=self.shown(self.log.change(row["id"], note="" if back else note)))
             return done(bool(back), "Sent." if back else note + " Wait to see if it appears before trying again.", not back)
-        num = first(p, "Num")
-        people = int(num) if num.isdigit() else None
+        people = b.number(first(p, "Num").strip())
         self.emit("entry", item=self.shown(self.log.change(row["id"], note="", people=people)))
         done(True, "Sent to %d %s." % (people, "person" if people == 1 else "people") if people is not None else "Sent.")
 
@@ -969,9 +993,9 @@ class App:
             p = self.cgi.call("voteMessage", luid, [("MID", row["mid"]), ("VoteType", kind)])
         except (BottleError, Disconnected) as e:
             return self.toast("Your %s wasn't counted. %s" % (word, e), bad=True)
-        n = first(p, "Votes")
+        n = b.number(first(p, "Votes").strip())
         self.emit("change", item=self.shown(self.log.change(
-            row_id, **{mark: 1, column: int(n) if n.isdigit() else row[column] + 1})))
+            row_id, **{mark: 1, column: row[column] + 1 if n is None else n})))
 
     def do_export(self, path):
         n = self.log.export(path)

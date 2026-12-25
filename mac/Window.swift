@@ -654,8 +654,9 @@ final class Interface: NSObject, NSToolbarDelegate {
             NSPasteboard.general.setString(m.script, forType: .string)
             toast.say("Copied.")
         case .link(let s):
-            guard let u = URL(string: s), ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { return }
-            ask("Open this link?", "\(s)\n\nSomeone on Bottle sent it. It opens in your browser.", yes: "Open", no: "Cancel", risky: true) { NSWorkspace.shared.open(u) }
+            guard let u = URL(string: s), ["http", "https"].contains(u.scheme?.lowercased() ?? ""), let site = u.host(percentEncoded: false) else { return }
+            // The real site, because an address can be made to look like another one's.
+            ask("Open a link to \(site)?", "\(s.prefix(500))\(s.count > 500 ? "…" : "")\n\nSomeone on Bottle sent it. It opens in your browser.", yes: "Open", no: "Cancel", risky: true) { NSWorkspace.shared.open(u) }
         }
     }
 

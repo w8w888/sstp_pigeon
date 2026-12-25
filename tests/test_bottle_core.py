@@ -126,7 +126,7 @@ class Ghost:
             conn.sendall(("SSTP/1.4 200 OK\r\nCharset: UTF-8\r\n\r\n%s\r\n\r\n" % self.shell).encode()
                          if self.shell else b"SSTP/1.4 404 Not Found\r\n\r\n")
         else:
-            self.heard.append(t.decode("cp932"))
+            self.heard.append(t.decode("utf-8"))
             conn.sendall(b"SSTP/1.4 204 No Content\r\n\r\n")
 
 
@@ -350,6 +350,24 @@ class Receiving(Base):
         self.a.command({"do": "play", "id": self.a.log.by_mid("m1")["id"]})
         self.assertIn("ひとつ", self.heard(2)[1])
 
+    def test_hostile_messages_dont_break_the_log_or_the_connection(self):
+        self.online()
+        e = self.msg("m1", "x" + "\\s[" + "9" * 5000 + "]y")
+        self.assertLessEqual(max(r["face"] for r in e["item"]["rows"]), 99999)
+        self.assertIn("Not passed to the ghost", e["item"]["note"])
+        e = self.msg("m2", "\\ha\\ub" * 1000)
+        self.assertEqual((len(e["item"]["rows"]), e["item"]["rows"][-1]["text"].count("\n")), (c.MAX_ROWS, 1900))
+        self.assertLessEqual(len(self.msg("m3", "あ" * 60000, "IfGhost: " + "な" * 999)["item"]["script"]), b.MAX_SCRIPT + 1)
+        self.server.push(["allUsers", "Num: ①"], ["channelUsers", "Channel: " + ST, "Num: ②"],
+                         ["forceBroadcastInformation", "Type: Vote", "MID: m1", "Num: " + "9" * 30])
+        self.msg("m3b", "ここまで読んだ")
+        with mock.patch.object(self.a.link, "handle", side_effect=RuntimeError):
+            self.server.push(["broadcastMessage", "MID: m4", "Channel: " + ST, "Script: z"])
+            self.win.wait("entry", lambda e: "couldn't be read" in e["item"]["text"])
+        self.msg("m5", "まだつながっている")
+        self.assertEqual(self.a.now["status"], "on")
+        self.assertEqual([r["mid"] for r in self.rows("all") if r["mid"]], ["m1", "m2", "m3", "m3b", "m5"])
+
     def shell(self, text="", *files):
         folder = self.dir.parent / "影 shell, 1"
         folder.mkdir(exist_ok=True)
@@ -564,6 +582,13 @@ class Connection(Base):
 
 
 class Saved(Base):
+    def test_export_has_no_formulas(self):
+        self.app()
+        self.a.log.add("message", mid="m1", channel="x", ghost="@SUM(1)", script='=HYPERLINK("http://x.example")\\e', text="x")
+        self.a.log.export(self.dir / "out.tsv")
+        row = (self.dir / "out.tsv").read_text("utf-8").splitlines()[1].split("\t")
+        self.assertEqual((row[3], row[7]), ("'@SUM(1)", "'=HYPERLINK(\"http://x.example\")\\e"))
+
     def test_search_pages_export_clear(self):
         a = self.app(autoconnect=False)
         for i in range(250):

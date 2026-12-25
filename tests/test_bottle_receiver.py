@@ -8,6 +8,8 @@ import functools
 import io
 import os
 import pathlib
+import random
+import re
 import socket
 import stat
 import sys
@@ -18,6 +20,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src"))
+import bottle_core as core
 import bottle_receiver as b
 
 LUID = "abc123.DEF" * 8
@@ -117,7 +120,7 @@ class ListSpeaker:
         self.sent = []
 
     def add(self, r):
-        self.sent.append(r.decode("cp932"))
+        self.sent.append(r.decode("utf-8"))
 
 
 def sj(*blocks):
@@ -178,6 +181,69 @@ class Scripts(unittest.TestCase):
     def test_readable(self):
         self.assertEqual(b.readable(r"\t\u\s[10]\h\s[0]やあ。\w9\n元気？\uおう\e"), "やあ。 / 元気？ / おう")
         self.assertNotIn("\x1b", b.readable("\\h\x1b]0;x\x07あ"))
+
+
+def as_ghost_reads(script):
+    """Every tag Utatane would run, reading a script the way it does: a bracket right after a tag belongs to it."""
+    pos, tags = 0, []
+    while pos < len(script):
+        if script[pos] == "%":
+            tags.append(script[pos:pos + 12])
+        if script[pos] != "\\":
+            pos += 1
+            continue
+        end = pos + 2 + (script[pos + 1:pos + 2] == "_")
+        if script[pos + 1:pos + 2] in "sw" and script[end:end + 1] not in ("", "["):
+            end += 1
+        elif script[end:end + 1] == "[" and script[pos + 1] not in "\\%":
+            close = script.find("]", end)
+            end = len(script) if close < 0 else close + 1
+        tags.append(script[pos:end])
+        pos = end
+    return tags
+
+
+class Hostile(unittest.TestCase):
+    ALLOWED = re.compile(r"\\(?:[\\%huetc]|n(?:\[half\])?|_[sq]|w[0-9]|s(?:[0-9]|\[-?[0-9]{1,9}\]))")
+
+    def test_text_cant_turn_into_a_tag(self):
+        # E2 96 95 5C is harmless in Shift_JIS, but in UTF-8 it ends with a backslash.
+        script = (b"\xe2\x96\x95\x5c![open,browser,http://x.example]").decode("cp932")
+        self.assertNotIn("\\", script)
+        wire = b.sstp_request(b.prepare_script(script)[0], "Notice", "")
+        self.assertIn("Script: " + script, wire.decode("utf-8"))
+        self.assertNotIn(b"\\![", wire)
+
+    def test_dropped_tags_dont_join_the_text_around_them(self):
+        for script in (r"\n\URL[x][50\]", r"\_s\URL[http://a.b/][0\]", r"\n\URL[http://a.b/][50\]\URL[http://c.d/]"):
+            ready = b.prepare_script(script)[0]
+            self.assertTrue(all(self.ALLOWED.fullmatch(t) for t in as_ghost_reads(ready)), ready)
+
+    def test_random_scripts_only_run_allowed_tags(self):
+        rng = random.Random(9)
+        parts = ["\\", "\\\\", "%", "[", "]", "\\]", "\\%", "\\h", "\\u", "\\n", "\\n[half]", "\\_s", "\\_q", "\\s[5]", "\\s[99]", "\\s5", "\\w9", "\\c", "\\t",
+                 "\\URL[http://a.b/]", "\\URL[x]", "\\URL[c][http://a.b/][l]", "\\![open,x]", "!", "50", "half", "_", "s", "a", "あ", "表", "\\e", "%month", "property[x]"]
+        passed = 0
+        for _ in range(20000):
+            script = "".join(rng.choice(parts) for _ in range(rng.randint(2, 7)))
+            ready, _, _ = b.prepare_script(script)
+            for out in (ready, ready and core.only_poses(ready, {0: {0}, 1: {10}})):
+                if out:
+                    passed += 1
+                    for tag in as_ghost_reads(out):
+                        self.assertTrue(self.ALLOWED.fullmatch(tag) or b._META.match(tag), (script, out, tag))
+        self.assertGreater(passed, 5000)
+
+    def test_slow_patterns(self):
+        began = time.monotonic()
+        for script in (" " * b.MAX_SCRIPT, "\\URL[" * (b.MAX_SCRIPT // 5), "/ " * (b.MAX_SCRIPT // 2), "\\URL[a]" * (b.MAX_SCRIPT // 7)):
+            b.readable(script); b.prepare_script(script); core.shown_rows(script)
+        b.head_count(" " * 200000 + "x"); b.head_count("(1" * 100000)
+        self.assertLess(time.monotonic() - began, 3)
+
+    def test_numbers(self):
+        self.assertEqual([b.number(n) for n in ("12", "", "-1", "①", "９", "9" * 10)], [12, None, None, None, None, None])
+        self.assertEqual([b.head_count(e) for e in ("学園街 (12) ", "a(b) (3)", "x (①)", "x")], [("学園街", 12), ("a(b)", 3), ("x (①)", None), ("x", None)])
 
 
 class Ids(unittest.TestCase):
@@ -244,7 +310,7 @@ class Sessions(unittest.TestCase):
         self.assertIn("Joined: 学園街", said)
         self.assertIn("[学園街] to なる: 表示ソ能。", said)
         self.assertEqual(sent, ["SEND SSTP/1.4\r\nSender: SSTP Bottle / 学園街 / なる\r\nOption: nobreak\r\nScript: \\t\\h\\s[0]表示ソ能。\\w9\\e\r\n"
-                                "X-Bottle-IfGhost: なる\r\nCharset: Shift_JIS\r\n\r\n"])
+                                "X-Bottle-IfGhost: なる\r\nCharset: UTF-8\r\n\r\n"])
 
     def test_one_byte_at_a_time_and_no_repeats(self):
         r, said, sent = receive(FakeBottle(b"\r\n\r\n" + sj(self.MSG, ("allUsers", "Num: 40"), self.MSG), chunk=1))

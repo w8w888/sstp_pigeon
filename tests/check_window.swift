@@ -97,7 +97,7 @@ import AppKit
         compose.kind.selectedSegment = 0; compose.kindChanged()
         await until("plain script becomes dialogue") { compose.rows.count == 2 && compose.rows[1].box.string == "い" && compose.script.isHidden }
         press(cards()[1].subviews.compactMap { $0 as? Button }.first { $0.title.hasPrefix("http") }!)
-        await until("asks before opening a link") { asked!.messageText.contains("link") && asked!.informativeText.contains("http://example.com/") }
+        await until("asks before opening a link") { asked!.messageText.contains("link to example.com?") && asked!.informativeText.contains("http://example.com/") }
         answer(false)
         ui.search.searchField.stringValue = "こたつ"; ui.searched()
         await until("search") { cards().count == 1 }
