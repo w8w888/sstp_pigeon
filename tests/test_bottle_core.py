@@ -2,6 +2,7 @@
 
 Run: python3 tests/test_bottle_core.py      Nothing leaves this computer.
 """
+import contextlib
 import fcntl
 import io
 import json
@@ -9,6 +10,7 @@ import os
 import pathlib
 import re
 import socket
+import sqlite3
 import stat
 import sys
 import tempfile
@@ -492,6 +494,63 @@ class Saved(Base):
         self.assertEqual((len(lines), {l.count("\t") for l in lines}), (252, {8}))
         a.command({"do": "clear_log"})
         self.assertEqual(a.log.page()[0], [])
+
+    def on_disk(self):
+        with contextlib.closing(sqlite3.connect(str(self.dir / "log.sqlite3"))) as db:
+            return [r[0] for r in db.execute("SELECT mid FROM log ORDER BY id")]
+
+    def test_defaults(self):
+        self.dir.mkdir()
+        d = c.Settings(self.dir).data
+        self.assertEqual((d["watch"], d["persist"]), ([], True))
+
+    def test_persistent_logs_off(self):
+        a = self.app()
+        a.log.add("message", mid="old", text="old")
+        a.command({"do": "settings", "data": {"persist": False}})
+        a.log.add("message", mid="new", text="new")
+        a.log.change(1, votes=9)
+        self.assertEqual([r["mid"] for r in self.rows()], ["old", "new"])
+        self.assertIsNone(a.log.add("message", mid="old"))          # repeats are still noticed
+        self.assertEqual(self.on_disk(), ["old"])
+        again = c.App(self.dir, self.win, self.server.cgi, self.server.connect, self.ghost.addr)     # the next start
+        self.assertFalse(again.log.kept)
+        self.assertEqual([(r["mid"], r["votes"]) for r in again.log.page()[0]], [("old", 0)])
+
+    def test_persistent_logs_on_again_saves_the_session(self):
+        a = self.app()
+        a.log.add("message", mid="old", text="old")
+        a.command({"do": "settings", "data": {"persist": False}})
+        row = a.log.add("message", mid="new", text="new")
+        a.command({"do": "settings", "data": {"persist": True}})
+        a.log.change(row["id"], votes=2)
+        a.log.add("message", mid="newer", text="newer")
+        self.assertEqual(self.on_disk(), ["old", "new", "newer"])
+        self.assertEqual([r["votes"] for r in c.Log(self.dir).page()[0]], [0, 2, 0])
+
+    def test_never_persistent_writes_no_log(self):
+        self.dir.mkdir()
+        c.Settings(self.dir).update({"persist": False})
+        a = self.app()
+        a.log.add("message", mid="m", text="secret")
+        a.command({"do": "clear_log"})
+        self.assertFalse((self.dir / "log.sqlite3").exists())
+
+    def test_deleting_the_log_while_off_empties_the_disk(self):
+        a = self.app()
+        a.log.add("message", mid="old", text="old")
+        a.command({"do": "settings", "data": {"persist": False}})
+        a.command({"do": "clear_log"})
+        self.assertEqual((self.rows(), self.on_disk()), ([], []))
+
+    def test_persistent_logs_that_cannot_be_saved(self):
+        a = self.app()
+        a.command({"do": "settings", "data": {"persist": False}})
+        a.log.add("message", mid="m", text="m")
+        with mock.patch.object(a.log, "_open", side_effect=OSError("disk full")):
+            a.command({"do": "settings", "data": {"persist": True, "sound": False}})
+        self.win.wait("toast", lambda e: "disk full" in e["text"])
+        self.assertEqual((a.settings.data["persist"], a.settings.data["sound"], len(self.rows())), (False, False, 1))
 
     def test_private_files_and_damaged_settings(self):
         a = self.app(autoconnect=False)

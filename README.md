@@ -1,6 +1,6 @@
 # sstp_pigeon
 
-An unofficial Mac app for [SSTP Bottle](http://bottle.mikage.to/), the message-in-a-bottle service for ukagaka desktop ghosts. It receives messages, passes them to a ghost program on your Mac, sends messages, votes, and keeps a searchable log.
+Pigeon is an unofficial Mac app for [SSTP Bottle](http://bottle.mikage.to/), the message-in-a-bottle service for ukagaka desktop ghosts. It receives messages, passes them to a ghost program on your Mac, sends messages, votes, and keeps a searchable log.
 
 It isn't connected with or endorsed by SSTP Bottle's administrators.
 
@@ -18,7 +18,7 @@ cd sstp_pigeon
 mac/build.sh
 ```
 
-This builds `Bottle.app` and puts it in `~/Applications`, replacing any earlier copy.
+This builds `Pigeon.app` and puts it in `~/Applications`, replacing any earlier copy.
 
 To have messages performed, also run a ghost program that listens for SSTP on port 9801, such as [Utatane](https://github.com/opera7133/Utatane) or SSP. Without one, messages only appear in the window.
 
@@ -29,11 +29,12 @@ The first time, press **Get started…** to get an anonymous ID from Bottle.
 - **Channels:** tick the ones to join. They're rejoined next time.
 - **Dialogue:** write who says what. *Main* is the main character and *Partner* is the sidekick. *Face* is the picture number: 0 is normal, and 10 is normal for the partner.
 - **Script:** write the SakuraScript yourself. Tags Bottle doesn't allow are blocked.
-- **For ghost:** the main character's name the message is written for, or blank for any ghost.
+- **For ghost:** the main character's name the message is written for, or blank for the channel's usual ghost.
 - **Try on my ghost:** performs it on this Mac only.
 - **Send…:** shows a preview and asks first. A sent message is public and can't be taken back.
 - **Vote** is for a message you enjoyed. **Agree** is a lighter "me too".
-- **Flagged:** messages that mention words you list in Settings. The Dock icon shows a count.
+- **Flagged:** messages that mention words you list in Settings, which starts empty. The Dock icon shows a count.
+- **Persistent logs** (in Settings, on by default): keeps messages after you quit. When off, new messages are forgotten when you quit. Ones already saved stay until you delete the log, and turning it back on saves the current session.
 
 Closing the window keeps it receiving. Quit it to disconnect.
 
@@ -67,8 +68,7 @@ Your ID, settings and log stay in `~/Library/Application Support/Bottle Receiver
 |---|---|
 | `src/bottle_receiver.py` | The protocol, and the receive-only Terminal version |
 | `src/bottle_core.py` | Sending, voting, the log, settings and reconnecting |
-| `src/index.html` | The window's contents |
-| `mac/` | The Mac app around them, its icon and `build.sh` |
+| `mac/` | The Mac app: its window, icon and `build.sh` |
 | `tests/` | Tests that contact nothing outside your Mac |
 
 ```
@@ -86,6 +86,10 @@ tests/check.sh                  # drives the window without showing it
 
 - **Connecting:** the spec shows `POST /`; client 2.75 sends `POST / HTTP/1.0`. This uses the second.
 - **Joining channels:** the spec says `Entry: name`; client 2.75 sends `Ch1: name`. This uses the first, and tries the second once if the server doesn't confirm.
+
+## Picture credit
+
+The icon is cropped from a plate in *Illustriertes Prachtwerk sämtlicher Taubenrassen* (1906), credited to Anton Schöner. It's listed as public domain by the [Public Domain Image Archive](https://pdimagearchive.org/images/ef2c5c18-5fe0-4dfc-b745-7d231ec30da8).
 
 ## License
 

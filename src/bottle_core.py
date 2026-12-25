@@ -1,4 +1,4 @@
-"""The working part of the Bottle app. The window (index.html) draws what this reports.
+"""The working part of the Pigeon app. The window (mac/Window.swift) draws what this reports.
 
 Commands arrive as one JSON object per line on standard input; events leave the same way
 on standard output. Nothing listens on the network, so web pages can't reach it.
@@ -22,7 +22,7 @@ from pathlib import Path
 import bottle_receiver as b
 from bottle_receiver import BottleError, Disconnected, Quiet, clean, first
 
-AGENT = "Bottle for Mac ver 1.0 (unofficial; macOS)"
+AGENT = "Pigeon for Mac ver 1.0 (unofficial; macOS)"
 MAX_BYTES = 5000            # our own cap; a few archived messages reach 8000, but 99% are under 750
 LONG_BYTES = 750
 SAME_AGAIN = 5 * 60         # an identical message is refused for this long
@@ -34,6 +34,7 @@ DEFAULTS = {
     "awake": True,          # the window keeps the Mac awake while connected
     "watch": [],            # words that flag a message
     "sound": True,
+    "persist": True,        # keep the log on disk; if not, new messages are forgotten on quitting
     "draft": None,
 }
 
@@ -216,7 +217,7 @@ class Settings:
         for k, v in new.items():
             if k in ("channels", "watch") and isinstance(v, list):
                 self.data[k] = list(dict.fromkeys(str(x).strip() for x in v if str(x).strip()))[:200]
-            elif k in ("autoconnect", "awake", "sound") and isinstance(v, bool):
+            elif k in ("autoconnect", "awake", "sound", "persist") and isinstance(v, bool):
                 self.data[k] = v
             elif k == "play" and v in ("all", "own", "none"):
                 self.data[k] = v
@@ -230,23 +231,57 @@ class Settings:
 
 
 class Log:
-    """Every message, in a database only this user can read."""
+    """Every message, in a database only this user can read.
+
+    With keep off, it works on a copy in memory: what was already saved still shows and stays on
+    disk untouched, and anything new is gone when the app quits.
+    """
     FIELDS = ("id", "at", "kind", "mid", "channel", "ghost", "script", "text", "people",
               "votes", "agrees", "voted", "agreed", "watch", "note")
 
-    def __init__(self, folder):
-        path = Path(folder) / "log.sqlite3"
-        os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
-        os.chmod(path, 0o600)
+    def __init__(self, folder, keep=True):
+        self.path = Path(folder) / "log.sqlite3"
         self.lock = threading.RLock()
-        self.db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
-        self.db.row_factory = sqlite3.Row
-        self.db.execute("""CREATE TABLE IF NOT EXISTS log (
+        self.kept, self.db = keep, self._open(keep)
+        if not keep and self.path.exists():
+            saved = self._open(True)
+            saved.backup(self.db)
+            saved.close()
+
+    def _open(self, on_disk):
+        if on_disk:
+            os.close(os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600))
+            os.chmod(self.path, 0o600)
+        db = sqlite3.connect(str(self.path) if on_disk else ":memory:", check_same_thread=False, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("""CREATE TABLE IF NOT EXISTS log (
             id INTEGER PRIMARY KEY, at REAL NOT NULL, kind TEXT NOT NULL,   -- message, sent, notice or event
             mid TEXT, channel TEXT DEFAULT '', ghost TEXT DEFAULT '', script TEXT DEFAULT '', text TEXT DEFAULT '',
             people INTEGER, votes INTEGER DEFAULT 0, agrees INTEGER DEFAULT 0,
             voted INTEGER DEFAULT 0, agreed INTEGER DEFAULT 0, watch INTEGER DEFAULT 0, note TEXT DEFAULT '')""")
-        self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_mid ON log(mid) WHERE mid IS NOT NULL")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_mid ON log(mid) WHERE mid IS NOT NULL")
+        return db
+
+    def keep(self, on):
+        """Switch between disk and memory without losing what's showing. Turning it on saves this session too."""
+        with self.lock:
+            if on == self.kept:
+                return
+            new = self._open(on)
+            try:
+                if on:
+                    rows = [tuple(r) for r in self.db.execute("SELECT %s FROM log" % ",".join(self.FIELDS))]
+                    new.execute("BEGIN")
+                    new.executemany("INSERT OR REPLACE INTO log (%s) VALUES (%s)" % (
+                        ",".join(self.FIELDS), ",".join("?" * len(self.FIELDS))), rows)
+                    new.execute("COMMIT")
+                else:
+                    self.db.backup(new)
+            except BaseException:
+                new.close()
+                raise
+            old, self.db, self.kept = self.db, new, on
+            old.close()
 
     def add(self, kind, **v):
         """Returns the new entry, or None if this message is already in the log."""
@@ -311,7 +346,15 @@ class Log:
         return len(rows)
 
     def clear(self):
+        """Deletes what's on disk too, even while the log is only being kept in memory."""
         with self.lock:
+            if not self.kept and self.path.exists():
+                saved = self._open(True)
+                try:
+                    saved.execute("DELETE FROM log")
+                    saved.execute("VACUUM")
+                finally:
+                    saved.close()
             self.db.execute("DELETE FROM log")
             self.db.execute("VACUUM")
 
@@ -323,7 +366,7 @@ def ghost_on_screen(addr):
     try:
         with socket.create_connection(addr, 3) as s:
             s.settimeout(5)
-            s.sendall(b"EXECUTE SSTP/1.3\r\nSender: Bottle\r\nCommand: GetName\r\nCharset: UTF-8\r\n\r\n")
+            s.sendall(b"EXECUTE SSTP/1.3\r\nSender: Pigeon\r\nCommand: GetName\r\nCharset: UTF-8\r\n\r\n")
             data = b""
             while len(data) < 4096:
                 try:
@@ -550,7 +593,8 @@ class App:
         self.folder.mkdir(parents=True, exist_ok=True)
         os.chmod(self.folder, 0o700)
         self.out, self.out_lock = out, threading.Lock()
-        self.store, self.settings, self.log = b.IdStore(self.folder), Settings(self.folder), Log(self.folder)
+        self.store, self.settings = b.IdStore(self.folder), Settings(self.folder)
+        self.log = Log(self.folder, self.settings.data["persist"])
         self.cgi, self.connect_fn, self.ssp = cgi or b.Cgi(agent=AGENT), connect, ssp
         self.stage = stage or Stage(lambda t: self.toast(t.strip("()")), self.settings, ssp)
         self.link = self.thread = self.lock_file = None
@@ -657,7 +701,7 @@ class App:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             f.close()
-            raise BottleError("Bottle is already connected in another window. If it's the Terminal version, "
+            raise BottleError("Pigeon is already connected in another window. If it's the Terminal version, "
                               "press Control-C there, then connect here.")
         self.lock_file = f
 
@@ -719,6 +763,13 @@ class App:
                                 if any(c["name"] == n for c in self.link.channels)])
 
     def do_settings(self, data):
+        if isinstance(data.get("persist"), bool):
+            try:
+                with self.log_lock:
+                    self.log.keep(data["persist"])
+            except (OSError, sqlite3.Error) as e:
+                data = {k: v for k, v in data.items() if k != "persist"}
+                self.toast("Persistent logs couldn't be changed (%s)." % e, bad=True)
         self.settings.update(data)
         if set(data) != {"draft"}:
             self.emit("settings", data=self.settings.data)

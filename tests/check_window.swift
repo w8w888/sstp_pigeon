@@ -1,82 +1,152 @@
 // Drives the real window against pretend_core.py, without showing it. Built by check.sh.
 import AppKit
-import WebKit
 
 @main struct Check {
     static var bad = 0
     @MainActor static func main() async {
         let here = URL(fileURLWithPath: CommandLine.arguments[1]), pictures = CommandLine.arguments[2]
         NSApplication.shared.setActivationPolicy(.prohibited)
-        let c = Controller(folder: here.appendingPathComponent("src"), coreFile: here.appendingPathComponent("tests/pretend_core.py"))
-        signal(SIGPIPE, SIG_IGN)
-        c.makeMenus(); c.makeWindow(); c.startCore(); c.load()
+        let c = Controller(coreFile: here.appendingPathComponent("tests/pretend_core.py"))
+        c.start()
+        let ui = c.ui!, list = ui.list, compose = ui.compose, side = ui.sidebar
+        var asked: NSAlert?, answer: (Bool) -> Void = { _ in }
+        ui.present = { asked = $0; answer = $1 }        // questions wait here instead of appearing
+        ui.window.setContentSize(NSSize(width: 1000, height: 720))
 
-        func js(_ s: String) async -> Any? {
-            do { return try await c.web.callAsyncJavaScript(s, arguments: [:], in: nil, contentWorld: .page) }
-            catch { print("  script error: \(error)"); return nil }
-        }
-        func until(_ name: String, _ test: String) async {
+        func until(_ name: String, _ test: () -> Bool) async {
             for _ in 0..<100 {
-                if await js("return !!(\(test))") as? Bool == true { print("ok    " + name); return }
+                ui.window.layoutIfNeeded()
+                if test() { print("ok    " + name); return }
                 try? await Task.sleep(nanoseconds: 60_000_000)
             }
             bad += 1; print("FAIL  " + name)
         }
-        func picture(_ name: String, dark: Bool = false) async {
-            c.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        func picture(_ name: String, of window: NSWindow? = nil, dark: Bool = false) async {
+            let w = window ?? ui.window
+            w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             try? await Task.sleep(nanoseconds: 300_000_000)
-            guard let i = try? await c.web.takeSnapshot(configuration: nil), let t = i.tiffRepresentation,
-                  let p = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) else { return print("no picture") }
-            try? p.write(to: URL(fileURLWithPath: pictures + "/" + name + ".png"))
+            w.layoutIfNeeded()
+            guard let v = w.contentView, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return print("no picture") }
+            w.effectiveAppearance.performAsCurrentDrawingAppearance {
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: r)
+                NSColor.windowBackgroundColor.setFill(); v.bounds.fill()
+                NSGraphicsContext.restoreGraphicsState()
+                v.cacheDisplay(in: v.bounds, to: r)
+            }
+            try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: pictures + "/" + name + ".png"))
         }
-        let type = "const set=(e,v)=>{e.value=v;e.dispatchEvent(new Event('input'))};"
+        func words(_ v: NSView) -> String { (v is NSTextField ? (v as! NSTextField).stringValue + "\n" : v is NSButton ? (v as! NSButton).title + "\n" : "") + v.subviews.map(words).joined() }
+        func cards() -> [Card] { list.rows.compactMap { if case .card(let id) = $0 { return list.card(id) } else { return nil } } }
+        func shown() -> String { cards().map(words).joined() }
+        func fitting() -> Bool {
+            list.rows.indices.allSatisfy { i in
+                guard case .card(let id) = list.rows[i], let k = list.card(id) else { return true }
+                let r = list.table.rect(ofRow: i), room = NSRect(origin: .zero, size: r.size)
+                return abs(r.height - k.fit(r.width)) < 0.5 && k.subviews.allSatisfy { room.contains($0.frame) }
+            }
+        }
+        func sent() -> [Card] { cards().filter { $0.message.kind == "sent" } }
+        func type(_ s: String, _ b: TextBox) { b.text.selectAll(nil); b.text.insertText(s, replacementRange: b.text.selectedRange()) }
+        func press(_ b: NSButton) { if b.isEnabled { b.performClick(nil) } else { print("  can't press “\(b.title)”: it's off") } }
+        func open() -> [String] { compose.to.itemArray.compactMap { $0.representedObject as? String } }
+        func choose(_ view: String) { side.table.selectRowIndexes([side.items.firstIndex(of: .view(view))!], byExtendingSelection: false) }
 
-        await until("connects by itself", "document.getElementById('state').textContent==='Connected'")
-        await until("four messages shown", "document.querySelectorAll('.msg').length===4")
-        await until("people count", "document.getElementById('why').textContent.startsWith('88')")
-        await until("vote count", "document.getElementById('list').textContent.includes('Vote 3')")
-        await until("message text can't become page content", "!document.querySelector('#list img, #list .say b') && document.getElementById('list').textContent.includes('<img src=x')")
-        await until("mention is flagged", "document.querySelectorAll('.msg.watch').length===1")
-        await until("read-only channel isn't offered", "[...document.querySelectorAll('#to option')].every(o=>o.value!=='更新情報') && document.querySelectorAll('#to option').length===2")
-        await until("Send is off with nothing written", "document.getElementById('send').disabled")
+        await until("connects by itself") { side.state.stringValue == "Connected" }
+        await until("four messages shown") { cards().count == 4 }
+        await until("people count") { side.why.stringValue.hasPrefix("88") }
+        await until("vote count") { shown().contains("Vote 3") }
+        await until("message text stays plain text") { shown().contains("<img src=x onerror=alert(1)><b>太字</b>") }
+        await until("mention is flagged") { cards().filter { $0.message.watch }.count == 1 }
+        await until("read-only channel isn't offered") { open().count == 2 && !open().contains("更新情報") }
+        await until("Send is off with nothing written") { !compose.send.isEnabled }
+        await until("every message fits its row") { fitting() }
         await picture("1-start")
-        _ = await js(type + "set(document.querySelector('.row textarea'),'こんばんは。100%元気？'); document.getElementById('add').click(); set(document.querySelectorAll('.row textarea')[1],'おう。'); set(document.getElementById('ghost'),'なる')")
-        await until("Send turns on", "!document.getElementById('send').disabled")
-        _ = await js("document.getElementById('try').click(); document.getElementById('send').click()")
-        await until("asks before sending", "document.getElementById('confirm').open && document.getElementById('c-preview').children.length===2")
-        await picture("2-confirm")
-        _ = await js("document.getElementById('c-no').click()")
-        await until("cancel keeps the draft and sends nothing", "!document.querySelector('.msg.sent') && document.querySelector('.row textarea').value.startsWith('こんばんは')")
-        _ = await js("document.getElementById('send').click(); document.getElementById('c-yes').click()")
-        await until("sent, logged, reach shown", "document.querySelectorAll('.msg.sent').length===1 && document.querySelector('.msg.sent').textContent.includes('sent to 42')")
-        await until("draft cleared after sending", "document.querySelectorAll('.row textarea').length===1 && document.querySelector('.row textarea').value===''")
-        await until("own message can be voted on once back", "[...document.querySelectorAll('.msg.sent button')].some(b=>b.textContent.startsWith('Vote'))")
-        _ = await js("[...document.querySelectorAll('.msg button')].find(b=>b.textContent.startsWith('Vote')).click()")
-        await until("vote", "document.querySelector('.msg').textContent.includes('Voted 4')")
-        _ = await js(type + "document.getElementById('m-script').click(); set(document.getElementById('script'),'\\\\h見て\\\\![open,x]\\\\e')")
-        await until("forbidden tag explained", "document.getElementById('verdict').textContent.includes('allow this tag') && document.getElementById('send').disabled")
-        await picture("3-script-dark", dark: true)
-        await until("list stays at the newest message", "atEnd()")
-        _ = await js(type + "set(document.getElementById('script'),'\\\\h見て\\\\URL[http://a.jp/]\\\\e'); document.getElementById('m-rows').click()")
-        await until("script with a link stays a script", "!document.getElementById('script').hidden && document.getElementById('toast').textContent.includes('URL')")
-        _ = await js(type + "set(document.getElementById('script'),'\\\\hあ\\\\uい\\\\e'); document.getElementById('m-rows').click()")
-        await until("plain script becomes dialogue", "document.querySelectorAll('.row textarea').length===2 && document.querySelectorAll('.row textarea')[1].value==='い'")
-        _ = await js(type + "set(document.getElementById('find'),'こたつ')")
-        await until("search", "document.querySelectorAll('.msg').length===1")
-        _ = await js(type + "set(document.getElementById('find'),''); [...document.querySelectorAll('#views button')][1].click()")
-        await until("flagged view", "document.querySelectorAll('.msg').length===1 && document.querySelector('.msg.watch')")
-        _ = await js("[...document.querySelectorAll('#views button')][0].click(); document.getElementById('ch1').click()")
-        await until("leaving a channel", "document.querySelectorAll('#to option').length===1")
-        _ = await js("window.openSettings(); document.getElementById('s-play').value='own'")
-        await picture("4-settings")
-        _ = await js("document.getElementById('s-yes').click()")
-        await until("settings saved", "settings.play==='own' && !document.getElementById('setbox').open")
-        let u = await js("try{await fetch('http://127.0.0.1:9/');return 'x'}catch(e){return String(e)}") as? String
-        print("page network access: " + (u ?? "?"))
-        _ = await js("document.getElementById('conn').click()")
-        await until("disconnects", "document.getElementById('state').textContent==='Not connected' && document.getElementById('send').disabled")
-        c.window.setContentSize(NSSize(width: 760, height: 560))
-        await picture("5-small")
+        type("こんばんは。100%元気？", compose.rows[0].box)
+        press(compose.add)
+        type("おう。", compose.rows[1].box)
+        compose.ghost.stringValue = "なる"
+        compose.check()
+        await until("Send turns on") { compose.send.isEnabled }
+        await until("second line is the partner's") { compose.rows[1].line.who == 1 && compose.rows[1].line.face == 10 }
+        press(compose.trying); press(compose.send)
+        await until("asks before sending") { asked.map { words($0.accessoryView!) } == "こんばんは。100%元気？\nおう。\n" && asked!.informativeText.contains("written for なる") }
+        await until("Return doesn't send") { asked!.buttons[0].keyEquivalent == "" && asked!.buttons[1].title == "Keep Editing" }
+        await picture("2-writing")
+        if let a = asked { a.layout(); await picture("3-confirm", of: a.window) }
+        answer(false)
+        await until("cancel keeps the draft and sends nothing") { sent().isEmpty && !compose.sending && compose.rows[0].line.text.hasPrefix("こんばんは") }
+        press(compose.send); answer(true)
+        await until("sent, logged, reach shown") { sent().count == 1 && words(sent()[0]).contains("sent to 42") }
+        await until("draft cleared after sending") { compose.rows.count == 1 && compose.rows[0].box.string.isEmpty }
+        await until("own message can be voted on once back") { sent().first?.right.first?.title.hasPrefix("Vote") == true }
+        press(cards()[0].right[0])
+        await until("vote") { words(cards()[0]).contains("Voted 4") && !cards()[0].right[0].isEnabled }
+        compose.kind.selectedSegment = 1; compose.kindChanged()
+        type("\\h見て\\![open,x]\\e", compose.script)
+        await until("forbidden tag explained") { compose.verdict.stringValue.contains("allow this tag") && !compose.send.isEnabled }
+        await picture("4-script-dark", dark: true)
+        await until("list stays at the newest message") { list.atEnd }
+        type("\\h見て\\URL[http://a.jp/]\\e", compose.script)
+        compose.kind.selectedSegment = 0; compose.kindChanged()
+        await until("script with a link stays a script") { !compose.script.isHidden && compose.kind.selectedSegment == 1 && ui.toast.text.contains("URL") }
+        type("\\hあ\\uい\\e", compose.script)
+        compose.kind.selectedSegment = 0; compose.kindChanged()
+        await until("plain script becomes dialogue") { compose.rows.count == 2 && compose.rows[1].box.string == "い" && compose.script.isHidden }
+        press(cards()[1].subviews.compactMap { $0 as? Button }.first { $0.title.hasPrefix("http") }!)
+        await until("asks before opening a link") { asked!.messageText.contains("link") && asked!.informativeText.contains("http://example.com/") }
+        answer(false)
+        ui.search.searchField.stringValue = "こたつ"; ui.searched()
+        await until("search") { cards().count == 1 }
+        ui.search.searchField.stringValue = ""; ui.searched(); choose("watch")
+        await until("flagged view") { cards().count == 1 && cards()[0].message.watch }
+        choose("all")
+        await until("back to all") { cards().count == 5 }
+        let ticks = side.items.indices.compactMap { (side.table.view(atColumn: 0, row: $0, makeIfNecessary: true)?.subviews.first as? NSStackView)?.views.first as? NSButton }
+        press(ticks[1])
+        await until("leaving a channel") { open() == ["駅前繁華街"] }
+        press(ui.settings.ticks["persist"]!)
+        ui.settings.play.selectItem(at: 1); ui.settings.play.sendAction(ui.settings.play.action, to: ui.settings.play.target)
+        await until("settings saved") { ui.options["play"] as? String == "own" }
+        await until("persistent logs off, messages still shown") { ui.options["persist"] as? Bool == false && cards().count == 5 }
+        type("手紙\n\n こたつ ", ui.settings.words); ui.settings.saveWords()
+        await until("flagged words saved") { ui.options["watch"] as? [String] == ["手紙", "こたつ"] }
+        await picture("5-settings", of: ui.settings)
+        press(ui.settings.wipe)
+        await until("asks before deleting the log") { asked!.messageText.contains("Delete") && asked!.buttons[0].keyEquivalent == "" }
+        answer(false)
+        press(side.connect)
+        await until("disconnects") { side.state.stringValue == "Not connected" && !compose.send.isEnabled }
+        ui.window.setContentSize(NSSize(width: 800, height: 560))
+        await until("still at the newest message when made smaller") { list.atEnd }
+        await picture("6-small")
+        ui.receive(["event": "state", "status": "needs_id", "text": ""])
+        press(side.connect)
+        await until("first time: offers to get an ID") { side.connect.title == "Get Started…" && asked!.messageText.contains("ID") }
+        answer(false)
+
+        // A long log, made up here
+        func made(_ i: Int) -> [String: Any] {
+            ["id": i, "at": 1_700_000_000.0 + Double(i) * 600, "kind": "message", "mid": "x\(i)", "channel": "学園街", "script": "\\hx\\e",
+             "rows": [["who": i % 2, "face": 0, "text": String(repeating: "長い話です。", count: i % 40 + 1)]]]
+        }
+        func top() -> CGFloat { list.contentView.bounds.minY }
+        let began = Date()
+        ui.receive(["event": "page", "items": (1001...1100).map(made), "more": true])
+        ui.window.layoutIfNeeded()
+        let took = Date().timeIntervalSince(began)
+        await until("100 messages open quickly, at the newest") { took < 1 && list.atEnd && cards().count == 100 }
+        ui.window.setContentSize(NSSize(width: 1100, height: 700))
+        await until("long messages fit after resizing") { fitting() && list.atEnd }
+        list.contentView.scroll(to: NSPoint(x: 0, y: 2000)); list.reflectScrolledClipView(list.contentView)
+        ui.receive(["event": "entry", "item": made(1101), "new": true])
+        await until("a new message doesn't move you while reading back") { abs(top() - 2000) < 1 && cards().count == 101 }
+        let gap = list.table.frame.height - top()
+        ui.receive(["event": "page", "items": (901...1000).map(made), "more": false, "before": 1001])
+        await until("older messages load without losing your place") { cards().count == 201 && abs(list.table.frame.height - top() - gap) < 1 }
+        await until("all 201 still fit") { fitting() }
+        await picture("7-long")
+        c.ui.flush()
         try? c.toCore?.close(); c.core?.waitUntilExit()
         print(bad == 0 ? "All window checks passed." : "\(bad) window checks FAILED.")
         exit(bad == 0 ? 0 : 1)
