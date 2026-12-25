@@ -3,7 +3,8 @@ import AppKit
 import UserNotifications
 
 final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
-    let coreFile: URL
+    let coreFile: URL, manualFile: URL
+    private(set) lazy var manual = ManualWindow(manualFile)
     private(set) var ui: Interface!
     var core: Process?, toCore: FileHandle?
     var buffer = Data()
@@ -15,7 +16,7 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
     lazy var alert: (String, String, String) -> Void = { [weak self] in self?.post($0, $1, opens: $2) }
     private let center = Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
 
-    init(coreFile: URL) { self.coreFile = coreFile }
+    init(coreFile: URL, manualFile: URL) { self.coreFile = coreFile; self.manualFile = manualFile }
 
     func start() {
         signal(SIGPIPE, SIG_IGN)
@@ -172,7 +173,11 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
     // MARK: menus
 
     @objc func settings() { ui.settings.makeKeyAndOrderFront(nil) }
-    @objc func find() { ui.window.makeKeyAndOrderFront(nil); ui.search.beginSearchInteraction() }
+    @objc func help() { manual.makeKeyAndOrderFront(nil) }
+    @objc func find() {
+        if let m = NSApp.keyWindow as? ManualWindow { return m.find() }
+        ui.window.makeKeyAndOrderFront(nil); ui.search.beginSearchInteraction()
+    }
     @objc func site() { NSWorkspace.shared.open(URL(string: "http://bottle.mikage.to/")!) }
 
     func makeMenus() {
@@ -206,7 +211,7 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
         _ = menu("View", [side, .separator(), full])
         NSApp.windowsMenu = menu("Window", [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
                                             item("Zoom", #selector(NSWindow.performZoom(_:)))])
-        NSApp.helpMenu = menu("Help", [item("Open Bottle's Website", #selector(site), "", true)])
+        NSApp.helpMenu = menu("Help", [item("Pigeon Manual", #selector(help), "?", true), .separator(), item("Open Bottle's Website", #selector(site), "", true)])
         NSApp.mainMenu = bar
     }
     @objc func exportMenu() { export() }

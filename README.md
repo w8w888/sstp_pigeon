@@ -24,19 +24,9 @@ To have messages performed, also run a ghost program that listens for SSTP on po
 
 ## Use
 
-The first time, press **Get started…** to get an anonymous ID from Bottle.
+Click **Get Started…** the first time to get an anonymous ID from Bottle, then tick the channels you want to join.
 
-- **Channels:** tick the ones to join. They're rejoined next time. Click a channel's row to see only its messages.
-- **Dialogue:** write who says what. *Main* is the main character and *Partner* is the sidekick. *Face* is the picture number: 0 is normal, and 10 is normal for the partner.
-- **Script:** write the SakuraScript yourself. Tags Bottle doesn't allow are blocked.
-- **For ghost:** the main character's name the message is written for, or blank for the channel's usual ghost.
-- **Try on my ghost:** performs it on this Mac only.
-- **Send…:** shows a preview and asks first. A sent message is public and can't be taken back.
-- **Vote** is for a message you enjoyed. **Agree** is a lighter "me too".
-- **Flagged:** messages that mention words you list in Settings, which starts empty. You get a notification, a sound and a count on the Dock icon.
-- **Persistent logs** (in Settings, on by default): keeps messages after you quit. When off, new messages are forgotten when you quit. Ones already saved stay until you delete the log, and turning it back on saves the current session.
-
-Closing the window keeps it receiving. Quit it to disconnect.
+**[Read the manual](MANUAL.md)** for everything else. It's also in Pigeon, under Help > Pigeon Manual.
 
 There's also an older receive-only version for the Terminal: `python3 src/bottle_receiver.py`. It shares the app's ID, and only one of the two can be connected at a time.
 
@@ -69,6 +59,7 @@ Your ID, settings and log stay in `~/Library/Application Support/Bottle Receiver
 | `src/bottle_receiver.py` | The protocol, and the receive-only Terminal version |
 | `src/bottle_core.py` | Sending, voting, the log, settings and reconnecting |
 | `mac/` | The Mac app: its window, icon and `build.sh` |
+| `MANUAL.md` | The manual, which the app shows too |
 | `tests/` | Tests that contact nothing outside your Mac |
 
 ```

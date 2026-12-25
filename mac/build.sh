@@ -6,13 +6,13 @@ to="${1:-$HOME/Applications}"
 work=$(mktemp -d)
 app="$work/Pigeon.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/Pigeon.iconset" "$to"
-swiftc -O -swift-version 5 -o "$app/Contents/MacOS/Pigeon" "$here/App.swift" "$here/Window.swift" "$here/Views.swift" "$here/main.swift" &
+swiftc -O -swift-version 5 -o "$app/Contents/MacOS/Pigeon" "$here/App.swift" "$here/Window.swift" "$here/Views.swift" "$here/Manual.swift" "$here/main.swift" &
 one=$!
 (swift "$here/icon.swift" "$here/pigeon.jpg" "$work/Pigeon.iconset" && iconutil -c icns -o "$app/Contents/Resources/Pigeon.icns" "$work/Pigeon.iconset") &
 two=$!
 wait $one
 wait $two
-cp "$here/../src/bottle_core.py" "$here/../src/bottle_receiver.py" "$app/Contents/Resources/"
+cp "$here/../src/bottle_core.py" "$here/../src/bottle_receiver.py" "$here/../MANUAL.md" "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

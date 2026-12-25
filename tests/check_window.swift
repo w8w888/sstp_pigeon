@@ -6,7 +6,7 @@ import AppKit
     @MainActor static func main() async {
         let here = URL(fileURLWithPath: CommandLine.arguments[1]), pictures = CommandLine.arguments[2]
         NSApplication.shared.setActivationPolicy(.prohibited)
-        let c = Controller(coreFile: here.appendingPathComponent("tests/pretend_core.py"))
+        let c = Controller(coreFile: here.appendingPathComponent("tests/pretend_core.py"), manualFile: here.appendingPathComponent("MANUAL.md"))
         var alerts: [(title: String, text: String, view: String)] = []
         c.alert = { alerts.append(($0, $1, $2)) }       // notifications wait here too
         c.start()
@@ -142,6 +142,21 @@ import AppKit
         ui.window.setContentSize(NSSize(width: 800, height: 560))
         await until("still at the newest message when made smaller") { list.atEnd }
         await picture("6-small")
+        let help = NSApp.helpMenu!.items[0], manual = c.manual, source = try! String(contentsOf: c.manualFile, encoding: .utf8)
+        manual.layoutIfNeeded()
+        await until("the manual is in the Help menu") { help.title == "Pigeon Manual" && help.target === c && help.action == #selector(Controller.help) }
+        await until("the manual shows every section, without Markdown marks") {
+            manual.sections.map { $0.name } == source.components(separatedBy: "\n").filter { $0.hasPrefix("## ") }.map { String($0.dropFirst(3)) }
+                && !manual.text.string.contains("**") && !manual.text.string.contains("`") && !manual.text.string.contains("](") && !manual.text.string.contains("#")
+        }
+        await until("tags in the manual keep their backslashes") { manual.text.string.contains("\\h and \\u switch") && manual.text.string.contains("\\\\ writes a backslash") }
+        await until("the manual opens at the top") { manual.scroll.contentInsets.top > 20 && manual.scroll.contentView.bounds.minY == -manual.scroll.contentInsets.top && manual.table.selectedRow == 0 }
+        await picture("8-manual", of: manual)
+        manual.table.selectRowIndexes([5], byExtendingSelection: false)
+        await until("choosing a section goes to it") { manual.scroll.contentView.bounds.minY > 500 && manual.table.selectedRow == 5 }
+        manual.scroll.contentView.scroll(to: NSPoint(x: 0, y: -manual.scroll.contentInsets.top)); manual.scroll.reflectScrolledClipView(manual.scroll.contentView)
+        await until("scrolling marks the section you're in") { manual.table.selectedRow == 0 }
+
         ui.receive(["event": "state", "status": "needs_id", "text": ""])
         press(side.connect)
         await until("first time: offers to get an ID") { side.connect.title == "Get Started…" && asked!.messageText.contains("ID") }
