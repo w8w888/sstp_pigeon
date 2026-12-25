@@ -5,6 +5,12 @@ settings.json
 *.sqlite3*
 *.tsv
 *.log
+logs/
+
+# Claude Code conversations and local settings
+*.jsonl
+.claude/
+CLAUDE.local.md
 
 # Ghosts and their packages
 *.nar

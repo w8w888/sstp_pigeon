@@ -86,3 +86,7 @@ tests/check.sh                  # drives the window without showing it
 
 - **Connecting:** the spec shows `POST /`; client 2.75 sends `POST / HTTP/1.0`. This uses the second.
 - **Joining channels:** the spec says `Entry: name`; client 2.75 sends `Ch1: name`. This uses the first, and tries the second once if the server doesn't confirm.
+
+## License
+
+[MIT](LICENSE). It covers this code only. Messages sent through Bottle belong to their authors.
