@@ -11,7 +11,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
-namespace Pigeon
+namespace Hato
 {
     static class Theme
     {
@@ -20,7 +20,7 @@ namespace Pigeon
         public static bool Dark { get; private set; }
 
         public static System.IO.Stream Resource(string name) { return Assembly.GetExecutingAssembly().GetManifestResourceStream(name); }
-        public static ImageSource Icon { get { using (var s = Resource("pigeon.ico")) return BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad); } }
+        public static ImageSource Icon { get { using (var s = Resource("hato.ico")) return BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad); } }
 
         public static void Load()
         {

@@ -1,4 +1,4 @@
-// Makes pigeon.ico, the app's icon, from the picture in icon.svg. Only needed if you change the picture:
+// Makes hato.ico, the app's icon, from the picture in icon.svg. Only needed if you change the picture:
 //   build.bat icon
 using System;
 using System.IO;

@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Pigeon
+namespace Hato
 {
     /// <summary>One stretch of speech: who says it (0 main character, 1 partner), with which face, and the words.</summary>
     class Line

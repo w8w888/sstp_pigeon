@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 
-namespace Pigeon
+namespace Hato
 {
     /// <summary>off, connecting, on, waiting (to try again), needs_id or error.</summary>
     class Status
@@ -282,7 +282,7 @@ namespace Pigeon
     /// </summary>
     class Core
     {
-        public const string Agent = "Pigeon for Windows ver " + Edition.Version + " (unofficial; Windows)";
+        public const string Agent = "Hato for Windows ver " + Edition.Version + " (unofficial; Windows)";
         static readonly TimeSpan SameAgain = TimeSpan.FromMinutes(5);       // an identical message is refused for this long
         class Sent { public string Channel, Text; public long Id; public DateTime At; }
 
@@ -429,7 +429,7 @@ namespace Pigeon
             {
                 if (held != null) return;
                 try { held = new FileStream(Path.Combine(Store.Folder, "lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-                catch (IOException) { throw new BottleError("Another copy of Pigeon is already connected. If you just closed it, wait a moment and try again."); }
+                catch (IOException) { throw new BottleError("Another copy of Hato is already connected. If you just closed it, wait a moment and try again."); }
             }
         }
         public void Release() { lock (heldGate) { if (held != null) held.Close(); held = null; } }
@@ -463,7 +463,7 @@ namespace Pigeon
                 var id = Store.Load();
                 if (id == null) throw new BottleError("There's no ID on this PC yet.");
                 if (string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), Path.GetFullPath(Store.Folder), StringComparison.OrdinalIgnoreCase))
-                    throw new BottleError("That's the folder Pigeon keeps its own files in. Please save the ID somewhere else.");
+                    throw new BottleError("That's the folder Hato keeps its own files in. Please save the ID somewhere else.");
                 try { IdFile.Write(path, id); }
                 catch (Exception e)
                 {
@@ -500,7 +500,7 @@ namespace Pigeon
                 finally { Release(); }
                 Link = null;                                // so waking up doesn't reconnect with the old one
                 SetState(new Status());
-                Toast("Your ID is ready. Quit Pigeon on your other computer before you connect here." + (kept != null ? " The old one is kept as " + kept + "." : ""));
+                Toast("Your ID is ready. Quit Hato on your other computer before you connect here." + (kept != null ? " The old one is kept as " + kept + "." : ""));
             });
         }
 

@@ -160,11 +160,11 @@ import AppKit
         await until("then asks where to save it") { panels == ["save"] }
         press(own.bringIn)
         await until("importing asks for the file") { panels == ["save", "open"] }
-        let file = URL(fileURLWithPath: pictures).appendingPathComponent("My ID.pigeonid")
+        let file = URL(fileURLWithPath: pictures).appendingPathComponent("My ID.hatoid")
         try? FileManager.default.removeItem(at: file)
         c.tell(["do": "export_id", "path": file.path])
         await until("saves the ID in a file") { ui.toast.text.contains("Saved your ID") && ((try? String(contentsOf: file, encoding: .utf8)) ?? "").contains("ID: abc123") }
-        try? "Pigeon ID, version 1\n\nID: \(String(repeating: "zyx987.", count: 9))\n".write(to: file, atomically: true, encoding: .utf8)
+        try? "Hato ID, version 1\n\nID: \(String(repeating: "zyx987.", count: 9))\n".write(to: file, atomically: true, encoding: .utf8)
         c.tell(["do": "import_id", "path": file.path])
         await until("asks before replacing an ID") { asked!.messageText.contains("Replace the ID") && asked!.buttons[0].keyEquivalent == "" }
         answer(true)
@@ -180,7 +180,7 @@ import AppKit
         await picture("6-small")
         let help = NSApp.helpMenu!.items[0], manual = c.manual, source = try! String(contentsOf: c.manualFile, encoding: .utf8)
         manual.layoutIfNeeded()
-        await until("the manual is in the Help menu") { help.title == "Pigeon Manual" && help.target === c && help.action == #selector(Controller.help) }
+        await until("the manual is in the Help menu") { help.title == "Hato Manual" && help.target === c && help.action == #selector(Controller.help) }
         await until("the manual shows every section, without Markdown marks") {
             manual.sections.map { $0.name } == source.components(separatedBy: "\n").filter { $0.hasPrefix("## ") }.map { String($0.dropFirst(3)) }
                 && !manual.text.string.contains("**") && !manual.text.string.contains("`") && !manual.text.string.contains("](") && !manual.text.string.contains("#")

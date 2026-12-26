@@ -8,7 +8,7 @@ final class ManualWindow: NSWindow, NSTableViewDataSource, NSTableViewDelegate {
 
     init(_ file: URL) {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 860, height: 660), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
-        title = "Pigeon Manual"
+        title = "Hato Manual"
         isReleasedWhenClosed = false
         tabbingMode = .disallowed
         text.isEditable = false
@@ -45,7 +45,7 @@ final class ManualWindow: NSWindow, NSTableViewDataSource, NSTableViewDelegate {
         contentMinSize = NSSize(width: 680, height: 420)
         center()
 
-        let source = (try? String(contentsOf: file, encoding: .utf8)) ?? "# Pigeon Manual\n\nThe manual is missing from this copy of Pigeon. Read it at [GitHub](https://github.com/w8w888/sstp_pigeon/blob/main/MANUAL.md)."
+        let source = (try? String(contentsOf: file, encoding: .utf8)) ?? "# Hato Manual\n\nThe manual is missing from this copy of Hato. Read it at [GitHub](https://github.com/w8w888/sstp_pigeon/blob/main/MANUAL.md)."
         text.textStorage!.setAttributedString(draw(source))
         table.dataSource = self
         table.delegate = self

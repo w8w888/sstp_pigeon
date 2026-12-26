@@ -1,8 +1,8 @@
-# Opens the real Pigeon.exe without an ID, so it has nothing to connect with, and checks that it behaves.
+# Opens the real Hato.exe without an ID, so it has nothing to connect with, and checks that it behaves.
 # It uses the usual data folder, so it stops if this account already has one.
 param($exe)
 $ErrorActionPreference = 'Stop'
-$new = "$env:LOCALAPPDATA\Pigeon"; $old = "$env:LOCALAPPDATA\Jug"
+$new = "$env:LOCALAPPDATA\Hato"; $old = "$env:LOCALAPPDATA\Jug"
 if ((Test-Path $new) -or (Test-Path $old)) { throw 'This account already has a data folder, so nothing was opened.' }
 $bad = 0
 function Check($name, $ok) { if ($ok) { "ok    $name" } else { "::error::FAIL $name"; $script:bad++ } }
@@ -14,7 +14,7 @@ $exe = (Resolve-Path $exe).Path
 [void](New-Item -ItemType Directory $old); Set-Content "$old\settings.json" '{"autoconnect": false, "watch": ["kept"]}'
 $jug = New-Object Threading.Mutex $true, 'Local\Jug for SSTP Bottle'
 $p = Start-Process $exe -PassThru
-Check 'asks you to exit Jug first' (Until { $p.Refresh(); $p.MainWindowTitle -eq 'Pigeon' })
+Check 'asks you to exit Jug first' (Until { $p.Refresh(); $p.MainWindowTitle -eq 'Hato' })
 Check 'and leaves its folder alone' ((Test-Path "$old\settings.json") -and -not (Test-Path $new))
 Stop-Process -Id $p.Id; $p.WaitForExit(); $jug.Dispose()
 

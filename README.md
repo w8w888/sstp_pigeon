@@ -1,6 +1,6 @@
-# sstp_pigeon
+# Hato
 
-Pigeon is an unofficial app for Mac and Windows for [SSTP Bottle](http://bottle.mikage.to/), the message-in-a-bottle service for ukagaka desktop ghosts. It receives messages, passes them to a ghost program on your computer, sends messages, votes, and keeps a searchable log.
+Hato (鳩, "pigeon") is an unofficial app for Mac and Windows for [SSTP Bottle](http://bottle.mikage.to/), the message-in-a-bottle service for ukagaka desktop ghosts. It receives messages, passes them to a ghost program on your computer, sends messages, votes, and keeps a searchable log.
 
 It isn't connected with or endorsed by SSTP Bottle's administrators.
 
@@ -9,11 +9,11 @@ It isn't connected with or endorsed by SSTP Bottle's administrators.
 - **Mac:** receiving has worked with the real server (December 24, 2026). **Sending and voting have only been tested against a pretend server.**
 - **Windows:** new. **It has only been tested against a pretend server and a pretend ghost program**, not yet with the real Bottle or a real SSP.
 
-Both versions have the same features and share one version number. The Windows version was called Jug before 1.1.
+Both versions have the same features and share one version number. Before 1.1, the Mac version was called Pigeon and the Windows version was called Jug.
 
 ## Install
 
-**[Download the latest release](https://github.com/w8w888/sstp_pigeon/releases/latest)**, unzip it, and move Pigeon wherever you like.
+**[Download the latest release](https://github.com/w8w888/sstp_pigeon/releases/latest)**, unzip it, and move Hato wherever you like.
 
 | | You need | The first time you open it |
 |---|---|---|
@@ -22,7 +22,7 @@ Both versions have the same features and share one version number. The Windows v
 
 To have messages performed, also run a ghost program that listens for SSTP on port 9801, such as [Utatane](https://github.com/opera7133/Utatane) or [SSP](http://ssp.shillest.net/). Without one, messages only appear in the window.
 
-**If you used Jug,** exit it before you open Pigeon. Pigeon brings your ID, settings and log along by itself.
+**If you used Pigeon or Jug,** quit it before you open Hato. Hato keeps your ID, settings and log by itself. You can then delete the old app.
 
 ### Build it yourself
 
@@ -34,17 +34,17 @@ cd sstp_pigeon
 mac/build.sh
 ```
 
-This builds `Pigeon.app` and puts it in `~/Applications`, replacing any earlier copy.
+This builds `Hato.app` and puts it in `~/Applications`, replacing any earlier copy.
 
-On Windows, download the repository and double-click `windows\build.bat`. It makes `windows\build\Pigeon.exe` with the compiler that comes with Windows, so there's nothing to install.
+On Windows, download the repository and double-click `windows\build.bat`. It makes `windows\build\Hato.exe` with the compiler that comes with Windows, so there's nothing to install.
 
 ## Use
 
 Click **Get Started…** the first time to get an anonymous ID from Bottle, then tick the channels you want to join.
 
-**If you already use Pigeon on another computer, bring your ID over instead of getting a second one.** Choose **Export ID…** there and **Import ID…** here, both in the File menu. The file holds only your ID, not your log. See [Moving your ID](MANUAL.md#moving-your-id).
+**If you already use Hato on another computer, bring your ID over instead of getting a second one.** Choose **Export ID…** there and **Import ID…** here, both in the File menu. The file holds only your ID, not your log. See [Moving your ID](MANUAL.md#moving-your-id).
 
-**[Read the manual](MANUAL.md)** for everything else. It's also in Pigeon, under Help > Pigeon Manual.
+**[Read the manual](MANUAL.md)** for everything else. It's also in Hato, under Help > Hato Manual.
 
 On a Mac, there's also an older receive-only version for the Terminal: `python3 src/bottle_receiver.py`. It shares the app's ID, and only one of the two can be connected at a time.
 
@@ -68,7 +68,7 @@ The app says who it is in every request. It reconnects slowly (1 minute, rising 
 
 ## Your data
 
-Your ID, settings and log stay on your computer, outside this repository: in `~/Library/Application Support/Bottle Receiver` on a Mac, and `%LOCALAPPDATA%\Pigeon` on Windows. Both use the same file formats. **Export…** writes the log as tab-separated text.
+Your ID, settings and log stay on your computer, outside this repository: in `~/Library/Application Support/Bottle Receiver` on a Mac, and `%LOCALAPPDATA%\Hato` on Windows. Both use the same file formats. **Export…** writes the log as tab-separated text.
 
 ## Security
 
@@ -109,7 +109,7 @@ To publish a release, change `VERSION`, write `notes/<version>.md`, and push a t
 
 ## Where the two versions differ
 
-- With the window closed, Pigeon stays in the Dock on a Mac, and near the clock on Windows.
+- With the window closed, Hato stays in the Dock on a Mac, and near the clock on Windows.
 - The list loads 100 messages at a time on a Mac, and 50 on Windows.
 - Only the Mac has the Terminal version.
 - Each has its own icon.
@@ -128,7 +128,7 @@ To publish a release, change `VERSION`, write `notes/<version>.md`, and push a t
 
 The Mac icon is cropped from a plate in *Illustriertes Prachtwerk sämtlicher Taubenrassen* (1906), credited to Anton Schöner. It's listed as public domain by the [Public Domain Image Archive](https://pdimagearchive.org/images/ef2c5c18-5fe0-4dfc-b745-7d231ec30da8).
 
-The Windows icon is "Cloud in a Bottle" from [selfh.st/icons](https://selfh.st/icons/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It's unchanged apart from being resized. `windows\build.bat icon` makes `pigeon.ico` from `icon.svg`.
+The Windows icon is "Cloud in a Bottle" from [selfh.st/icons](https://selfh.st/icons/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It's unchanged apart from being resized. `windows\build.bat icon` makes `hato.ico` from `icon.svg`.
 
 ## License
 

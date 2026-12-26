@@ -1,5 +1,5 @@
 // Starts the core and the window, and looks after what concerns the PC itself: the tray icon, notifications,
-// the taskbar, staying awake, and there being only one Pigeon.
+// the taskbar, staying awake, and there being only one Hato.
 using System;
 using System.Diagnostics;
 using System.Globalization;
@@ -17,14 +17,14 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Pigeon")]                // the name Windows shows on notifications
-[assembly: AssemblyProduct("Pigeon")]
+[assembly: AssemblyTitle("Hato")]                // the name Windows shows on notifications
+[assembly: AssemblyProduct("Hato")]
 [assembly: AssemblyDescription("An unofficial client for SSTP Bottle")]
 [assembly: AssemblyCopyright("MIT license")]
-[assembly: AssemblyVersion(Pigeon.Edition.Version + ".0.0")]
+[assembly: AssemblyVersion(Hato.Edition.Version + ".0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
-namespace Pigeon
+namespace Hato
 {
     /// <summary>The icon near the clock, and the notifications that come from it.</summary>
     sealed class Tray : IDisposable
@@ -50,7 +50,7 @@ namespace Pigeon
         readonly HwndSource window;
         readonly int restarted = RegisterWindowMessageW("TaskbarCreated");
         readonly IntPtr small, large;
-        string tip = "Pigeon";
+        string tip = "Hato";
         public Action Clicked = () => { }, NoteClicked = () => { };
         public ContextMenu Menu;
 
@@ -59,14 +59,14 @@ namespace Pigeon
             var me = GetModuleHandleW(null);
             small = LoadImageW(me, (IntPtr)32512, 1, GetSystemMetrics(49), GetSystemMetrics(50), 0);
             large = LoadImageW(me, (IntPtr)32512, 1, GetSystemMetrics(11), GetSystemMetrics(12), 0);
-            window = new HwndSource(new HwndSourceParameters("Pigeon tray") { Width = 0, Height = 0, WindowStyle = 0 });
+            window = new HwndSource(new HwndSourceParameters("Hato tray") { Width = 0, Height = 0, WindowStyle = 0 });
             window.AddHook(Hook);
             Send(Add, 7);
         }
         void Send(int what, int flags, string title = "", string info = "")
         {
             var d = new Data { Size = Marshal.SizeOf(typeof(Data)), Window = window.Handle, Id = 1, Flags = flags, Message = Mine, Icon = small, Tip = Text.Cut(tip, 127), Info = Text.Cut(info, 255), Title = Text.Cut(title, 63), InfoFlags = 4 | 0x10 | 0x20, BalloonIcon = large };
-            Shell_NotifyIconW(what, ref d);             // 4: our icon, 0x10: no sound (Pigeon plays its own if you want one), 0x20: a large icon
+            Shell_NotifyIconW(what, ref d);             // 4: our icon, 0x10: no sound (Hato plays its own if you want one), 0x20: a large icon
         }
         public string Tip { set { if (value != tip) { tip = value; Send(Modify, 4); } } }
         public void Note(string title, string info) { Send(Modify, 0x10, title, info == "" ? " " : info); }
@@ -100,7 +100,7 @@ namespace Pigeon
         {
             if (!address.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !address.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
             try { using (Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })) { } }
-            catch (System.ComponentModel.Win32Exception) { MessageBox.Show("Windows couldn't open your browser.", "Pigeon"); }
+            catch (System.ComponentModel.Win32Exception) { MessageBox.Show("Windows couldn't open your browser.", "Hato"); }
         }
 
         public static string ReadManual() { using (var s = new StreamReader(Theme.Resource("MANUAL.md"), Encoding.UTF8)) return s.ReadToEnd(); }
@@ -133,18 +133,18 @@ namespace Pigeon
         static void Main()
         {
             bool first;
-            using (var only = new Mutex(true, @"Local\Pigeon for SSTP Bottle", out first))
-            using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Pigeon for SSTP Bottle: show"))
+            using (var only = new Mutex(true, @"Local\Hato for SSTP Bottle", out first))
+            using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Hato for SSTP Bottle: show"))
             {
                 if (!first) { AllowSetForegroundWindow(-1); show.Set(); return; }       // it's already running, so bring it forward
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 Theme.Load();
                 var folders = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string folder = Path.Combine(folders, "Pigeon"), old = Path.Combine(folders, "Jug");        // the app's first name
+                string folder = Path.Combine(folders, "Hato"), old = Path.Combine(folders, "Jug");        // the app's first name
                 Mutex jug;
                 if (!Directory.Exists(folder) && Directory.Exists(old) && Mutex.TryOpenExisting(@"Local\Jug for SSTP Bottle", out jug))
                 {
-                    MessageBox.Show("Jug is now called Pigeon, and it's still running. To bring over your ID, settings and log, right-click Jug's icon near the clock, choose Exit and Disconnect, then open Pigeon again.", "Pigeon", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show("Jug is now called Hato, and it's still running. To bring over your ID, settings and log, right-click Jug's icon near the clock, choose Exit and Disconnect, then open Hato again.", "Hato", MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
                 window = new MainWindow();
@@ -156,7 +156,7 @@ namespace Pigeon
                 catch (Exception e)
                 {
                     if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-                    MessageBox.Show("Pigeon couldn't open its folder or log: " + e.Message, "Pigeon", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show("Hato couldn't open its folder or log: " + e.Message, "Hato", MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
                 window.Use(core);
@@ -173,7 +173,7 @@ namespace Pigeon
                     window.Flush();
                     if (window.Settings.IsVisible) window.Settings.Close();
                     window.Hide();
-                    if (!saidStillHere) { saidStillHere = true; noteOpens = "all"; tray.Note("Pigeon is still running", "Click its icon near the clock to bring it back. To quit, right-click the icon."); }
+                    if (!saidStillHere) { saidStillHere = true; noteOpens = "all"; tray.Note("Hato is still running", "Click its icon near the clock to bring it back. To quit, right-click the icon."); }
                 };
                 MakeTray();
                 app.Activated += (o, e) => { active = true; Seen(); };
@@ -207,7 +207,7 @@ namespace Pigeon
             tray = new Tray { Clicked = () => window.Reveal(), NoteClicked = () => window.Open(noteOpens) };
             Func<string, Action, MenuItem> item = (name, act) => { var i = new MenuItem { Header = name }; i.Click += (o, e) => act(); return i; };
             var m = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
-            m.Items.Add(item("_Open Pigeon", () => window.Reveal()));
+            m.Items.Add(item("_Open Hato", () => window.Reveal()));
             m.Items.Add(item("_Settings…", () => window.OpenSettings()));
             m.Items.Add(new Separator());
             m.Items.Add(item("E_xit and Disconnect", Quit));

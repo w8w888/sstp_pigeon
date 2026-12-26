@@ -12,7 +12,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace Pigeon
+namespace Hato
 {
     class ManualWindow : Window
     {
@@ -25,7 +25,7 @@ namespace Pigeon
         public ManualWindow(string source)
         {
             Theme.Set(this);
-            Title = "Pigeon Manual";
+            Title = "Hato Manual";
             Width = 880; Height = 680; MinWidth = 680; MinHeight = 420;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Page.SetResourceReference(BackgroundProperty, "Page");

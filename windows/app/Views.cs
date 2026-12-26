@@ -12,7 +12,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-namespace Pigeon
+namespace Hato
 {
     static class Ui
     {
@@ -346,7 +346,7 @@ namespace Pigeon
         public QuestionWindow(Question q)
         {
             Theme.Set(this);
-            Title = "Pigeon";
+            Title = "Hato";
             SizeToContent = SizeToContent.WidthAndHeight;
             ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false;

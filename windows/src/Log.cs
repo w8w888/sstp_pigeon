@@ -9,7 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
-namespace Pigeon
+namespace Hato
 {
     /// <summary>A little of SQLite, using the copy that's part of Windows.</summary>
     sealed class Db : IDisposable
@@ -193,7 +193,7 @@ namespace Pigeon
                 Id = (long)r[0], At = Convert.ToDouble(r[1]), Kind = s(2), Mid = r[3] as string, Channel = s(4), Ghost = s(5), Script = s(6), Text = s(7),
                 People = r[8] is long ? n(8) : (int?)null, Votes = n(9), Agrees = n(10), Voted = n(11) != 0, Agreed = n(12) != 0, Watch = n(13) != 0, Note = s(14)
             };
-            if (m.Script != "") { m.Rows = Dialogue.Shown(m.Script); m.Links = Pigeon.Script.Prepare(m.Script).Links; }
+            if (m.Script != "") { m.Rows = Dialogue.Shown(m.Script); m.Links = Hato.Script.Prepare(m.Script).Links; }
             return m;
         }
 

@@ -11,7 +11,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Pigeon
+namespace Hato
 {
     /// <summary>Something to tell the user; retrying won't help.</summary>
     class BottleError : Exception
@@ -390,7 +390,7 @@ namespace Pigeon
             catch (Exception e)
             {
                 if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-                throw new IOException("your files couldn't be moved from " + old + ". Close anything that's using that folder, then open Pigeon again. (" + e.Message.Trim() + ")");
+                throw new IOException("your files couldn't be moved from " + old + ". Close anything that's using that folder, then open Hato again. (" + e.Message.Trim() + ")");
             }
         }
 
@@ -417,13 +417,13 @@ namespace Pigeon
     /// </summary>
     static class IdFile
     {
-        public const string Contents = "Pigeon ID, version 1\n\n"
+        public const string Contents = "Hato ID, version 1\n\n"
             + "This is a private ID for SSTP Bottle. It works like a password, so don't share it.\n"
-            + "On your other computer, choose Import ID in Pigeon and pick this file. Then delete it.\n\nID: {0}\n";
+            + "On your other computer, choose Import ID in Hato and pick this file. Then delete it.\n\nID: {0}\n";
 
         public static void Write(string path, string id) { File.WriteAllText(path, string.Format(Contents, id), Encoding.ASCII); }
 
-        /// <summary>The ID in a file made by Export ID, or in a plain copy of the file Pigeon keeps it in.</summary>
+        /// <summary>The ID in a file made by Export ID, or in a plain copy of the file Hato keeps it in.</summary>
         public static string Read(string path)
         {
             var raw = new byte[5000];
@@ -436,9 +436,9 @@ namespace Pigeon
             }
             var text = Encoding.UTF8.GetString(raw, 0, n).TrimStart('\ufeff').Trim();
             var found = new List<string> { text };
-            if (text.StartsWith("Pigeon ID", StringComparison.Ordinal))
+            if (text.StartsWith("Hato ID", StringComparison.Ordinal))
                 found = text.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("ID:", StringComparison.Ordinal)).Select(l => l.Substring(3).Trim()).ToList();
-            if (found.Count != 1 || !IdStore.IsGood(found[0])) throw new BottleError("That isn't a Pigeon ID file, or it's damaged. Nothing was changed.");
+            if (found.Count != 1 || !IdStore.IsGood(found[0])) throw new BottleError("That isn't a Hato ID file, or it's damaged. Nothing was changed.");
             return found[0];
         }
     }

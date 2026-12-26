@@ -12,7 +12,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
-namespace Pigeon
+namespace Hato
 {
     // ---------------------------------------------------------------- the sidebar
 
@@ -411,7 +411,7 @@ namespace Pigeon
         public SettingsWindow()
         {
             Theme.Set(this);
-            Title = "Pigeon Settings";
+            Title = "Hato Settings";
             SizeToContent = SizeToContent.WidthAndHeight;
             ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false;
@@ -421,7 +421,7 @@ namespace Pigeon
             Play.SelectionChanged += (o, e) => { if (!showing) { var id = plays[Play.SelectedIndex][0]; Core.Set(x => x.Play = id); } };
             Sound = Tick("Play a sound when one is flagged", (o, on) => o.Sound = on);
             Notify = Tick("Show a notification when one is flagged", (o, on) => o.Notify = on);
-            Auto = Tick("Connect when Pigeon opens", (o, on) => o.AutoConnect = on);
+            Auto = Tick("Connect when Hato opens", (o, on) => o.AutoConnect = on);
             Awake = Tick("Keep the PC awake while connected", (o, on) => o.Awake = on);
             Persist = Tick("Persistent logs", (o, on) => o.Persist = on);
             Wipe = Ui.Button("Delete the Log…", () => Wiping());
@@ -545,10 +545,10 @@ namespace Pigeon
         public MainWindow()
         {
             Theme.Set(this);
-            Title = "Pigeon";
+            Title = "Hato";
             Width = 1020; Height = 740; MinWidth = 860; MinHeight = 580;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            SaveIdAs = () => { var d = new Microsoft.Win32.SaveFileDialog { FileName = "Pigeon ID.pigeonid", Filter = idFiles, DefaultExt = ".pigeonid" }; return d.ShowDialog(this) == true ? d.FileName : null; };
+            SaveIdAs = () => { var d = new Microsoft.Win32.SaveFileDialog { FileName = "Hato ID.hatoid", Filter = idFiles, DefaultExt = ".hatoid" }; return d.ShowDialog(this) == true ? d.FileName : null; };
             OpenId = () => { Reveal(); var d = new Microsoft.Win32.OpenFileDialog { Title = "Import ID: choose the file you made on your other computer", Filter = idFiles }; return d.ShowDialog(this) == true ? d.FileName : null; };
             Present = (q, then) =>
             {
@@ -662,7 +662,7 @@ namespace Pigeon
             menu("_Edit", new object[] { new MenuItem { Command = ApplicationCommands.Undo }, new MenuItem { Command = ApplicationCommands.Redo }, new Separator(), new MenuItem { Command = ApplicationCommands.Cut }, new MenuItem { Command = ApplicationCommands.Copy },
                 new MenuItem { Command = ApplicationCommands.Paste }, new MenuItem { Command = ApplicationCommands.SelectAll }, new Separator(), item("Search the _Log", Find, Key.F, ctrl) });
             menu("_View", new object[] { side, item("_Full Screen", FullScreen, Key.F11, ModifierKeys.None) });
-            menu("_Help", new object[] { item("Pigeon _Manual", () => Help(), Key.F1, ModifierKeys.None), new Separator(), item("Open _Bottle's Website", () => App.Browse("http://bottle.mikage.to/"), Key.None, ModifierKeys.None), item("_About Pigeon", About, Key.None, ModifierKeys.None) });
+            menu("_Help", new object[] { item("Hato _Manual", () => Help(), Key.F1, ModifierKeys.None), new Separator(), item("Open _Bottle's Website", () => App.Browse("http://bottle.mikage.to/"), Key.None, ModifierKeys.None), item("_About Hato", About, Key.None, ModifierKeys.None) });
         }
         MenuItem sidebarItem;
         public void ToggleSidebar()
@@ -685,18 +685,18 @@ namespace Pigeon
         void About()
         {
             var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-            Present(new Question { Title = "Pigeon " + v.Major + "." + v.Minor, Text = "An unofficial Windows app for SSTP Bottle. It isn't connected with or endorsed by Bottle's administrators.\n\nMIT license. Messages belong to the people who wrote them.\n\nIcon: “Cloud in a Bottle” from selfh.st/icons, CC BY 4.0, resized.", Yes = "OK" }, yes => { });
+            Present(new Question { Title = "Hato " + v.Major + "." + v.Minor, Text = "An unofficial Windows app for SSTP Bottle. It isn't connected with or endorsed by Bottle's administrators.\n\nMIT license. Messages belong to the people who wrote them.\n\nIcon: “Cloud in a Bottle” from selfh.st/icons, CC BY 4.0, resized.", Yes = "OK" }, yes => { });
         }
         void Export()
         {
             Reveal();
-            var d = new Microsoft.Win32.SaveFileDialog { FileName = "Pigeon log.tsv", Filter = "Tab-separated text (*.tsv)|*.tsv|All files (*.*)|*.*", DefaultExt = ".tsv" };
+            var d = new Microsoft.Win32.SaveFileDialog { FileName = "Hato log.tsv", Filter = "Tab-separated text (*.tsv)|*.tsv|All files (*.*)|*.*", DefaultExt = ".tsv" };
             if (d.ShowDialog(this) == true) Core.Export(d.FileName);
         }
 
         /// <summary>Lets you choose where to save the ID, or which file to import. The window check replaces them.</summary>
         public Func<string> SaveIdAs = () => null, OpenId = () => null;
-        const string idFiles = "Pigeon ID (*.pigeonid)|*.pigeonid|All files (*.*)|*.*";
+        const string idFiles = "Hato ID (*.hatoid)|*.hatoid|All files (*.*)|*.*";
         public void ExportId()
         {
             if (Settings.IsVisible) Settings.Close();
@@ -719,7 +719,7 @@ namespace Pigeon
             Later(() => Present(new Question
             {
                 Title = "Replace the ID on this PC?", Yes = "Replace", No = "Keep This One", Risky = true,
-                Text = "The file holds a different ID from the one here. Bottle asks each person to keep one, so choose the one you've been using.\n\nThis disconnects you. The old ID is kept in Pigeon's folder."
+                Text = "The file holds a different ID from the one here. Bottle asks each person to keep one, so choose the one you've been using.\n\nThis disconnects you. The old ID is kept in Hato's folder."
             }, yes => { if (yes) Core.ImportId(path, true); }));
         }
 
@@ -748,7 +748,7 @@ namespace Pigeon
             Side.Status(color);
             Side.Connect.Content = button;
             AutomationProperties.SetName(Side.Connect, button);
-            Title = "Pigeon - " + name;
+            Title = "Hato - " + name;
             if (s == "waiting") clock.Start(); else clock.Stop();
         }
         void DrawChannels()
@@ -770,7 +770,7 @@ namespace Pigeon
             {
                 Title = "Get an anonymous ID", Yes = "Get My ID", No = "Not Now",
                 Text = (problem != "" ? problem + "\n\n" : "") + "Bottle gives each person one anonymous ID, and asks that you keep using the same one. This gets yours and saves it on this PC, where only your Windows account can read it."
-                    + "\n\nIf you already use Pigeon on another computer, don't get a second ID. Choose Export ID there, then import the file here.",
+                    + "\n\nIf you already use Hato on another computer, don't get a second ID. Choose Export ID there, then import the file here.",
                 Other = "Import My ID…", Otherwise = ImportId
             }, yes => { if (yes) Core.GetId(); });
         }

@@ -54,7 +54,7 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
     func startCore() {
         let places = ["/Library/Developer/CommandLineTools/usr/bin/python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3"]
         guard let python = places.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-            return failed("Python wasn't found. Run xcode-select --install in Terminal, then open Pigeon again.")
+            return failed("Python wasn't found. Run xcode-select --install in Terminal, then open Hato again.")
         }
         let p = Process(), input = Pipe(), output = Pipe()
         p.executableURL = URL(fileURLWithPath: python)
@@ -67,9 +67,9 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
             DispatchQueue.main.async { self?.received(d) }
         }
         p.terminationHandler = { [weak self] _ in
-            DispatchQueue.main.async { self?.failed("Pigeon's working part stopped. Quit and open the app again.") }
+            DispatchQueue.main.async { self?.failed("Hato's working part stopped. Quit and open the app again.") }
         }
-        do { try p.run() } catch { return failed("Pigeon's working part couldn't start: \(error.localizedDescription)") }
+        do { try p.run() } catch { return failed("Hato's working part couldn't start: \(error.localizedDescription)") }
         core = p
         toCore = input.fileHandleForWriting
         tell(["do": "hello"])
@@ -160,12 +160,12 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
     func tell(_ command: [String: Any]) {
         guard var d = try? JSONSerialization.data(withJSONObject: command) else { return }
         d.append(10)
-        do { try toCore?.write(contentsOf: d) } catch { failed("Pigeon's working part stopped. Quit and open the app again.") }
+        do { try toCore?.write(contentsOf: d) } catch { failed("Hato's working part stopped. Quit and open the app again.") }
     }
 
     func export() {
         let p = NSSavePanel()
-        p.nameFieldStringValue = "Pigeon log.tsv"
+        p.nameFieldStringValue = "Hato log.tsv"
         ui.window.makeKeyAndOrderFront(nil)
         p.beginSheetModal(for: ui.window) { [weak self] r in
             if r == .OK, let u = p.url { self?.tell(["do": "export", "path": u.path]) }
@@ -174,7 +174,7 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
 
     func saveID() {
         let p = NSSavePanel()
-        p.nameFieldStringValue = "Pigeon ID.pigeonid"
+        p.nameFieldStringValue = "Hato ID.hatoid"
         ui.window.makeKeyAndOrderFront(nil)
         p.beginSheetModal(for: ui.window) { [weak self] r in
             if r == .OK, let u = p.url { self?.tell(["do": "export_id", "path": u.path]) }
@@ -216,11 +216,11 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
         }
         let others = item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h")
         others.keyEquivalentModifierMask = [.command, .option]
-        _ = menu("Pigeon", [item("About Pigeon", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
+        _ = menu("Hato", [item("About Hato", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
                             item("Settings…", #selector(settings), ",", true), .separator(),
-                            item("Hide Pigeon", #selector(NSApplication.hide(_:)), "h"), others,
+                            item("Hide Hato", #selector(NSApplication.hide(_:)), "h"), others,
                             item("Show All", #selector(NSApplication.unhideAllApplications(_:))), .separator(),
-                            item("Quit Pigeon", #selector(NSApplication.terminate(_:)), "q")])
+                            item("Quit Hato", #selector(NSApplication.terminate(_:)), "q")])
         _ = menu("File", [item("Export Log…", #selector(exportMenu), "e", true), .separator(),
                           item("Export ID…", #selector(exportID), "", true), item("Import ID…", #selector(importID), "", true), .separator(), item("Close Window", #selector(NSWindow.performClose(_:)), "w")])
         _ = menu("Edit", [item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "Z"), .separator(),
@@ -232,7 +232,7 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
         _ = menu("View", [side, .separator(), full])
         NSApp.windowsMenu = menu("Window", [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
                                             item("Zoom", #selector(NSWindow.performZoom(_:)))])
-        NSApp.helpMenu = menu("Help", [item("Pigeon Manual", #selector(help), "?", true), .separator(), item("Open Bottle's Website", #selector(site), "", true)])
+        NSApp.helpMenu = menu("Help", [item("Hato Manual", #selector(help), "?", true), .separator(), item("Open Bottle's Website", #selector(site), "", true)])
         NSApp.mainMenu = bar
     }
     @objc func exportMenu() { export() }

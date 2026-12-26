@@ -14,7 +14,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-namespace Pigeon
+namespace Hato
 {
     static class CheckWindow
     {
@@ -90,7 +90,7 @@ namespace Pigeon
             if (args.Length < 2) return InParts("reading", "writing", "settings", "manual", "long");
             var part = args[1];
             var took = Stopwatch.StartNew();
-            var dir = Path.Combine(Path.GetTempPath(), "pigeon-check-" + Guid.NewGuid().ToString("N"));
+            var dir = Path.Combine(Path.GetTempPath(), "hato-check-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             File.WriteAllText(dir + @"\luid", FakeBottle.Id);
             new Settings(dir).Change(o => { o.Channels = new List<string> { ST, SC }; o.Watch = new List<string> { "手紙" }; });
@@ -234,7 +234,7 @@ namespace Pigeon
                 Until("channels stay readable while disconnected", () => cards().Count == 1 && !side.Words.Contains("here"));
                 side.Pick("all");
                 Until("all messages while disconnected", () => cards().Count == 4);
-                var file = Path.Combine(Path.GetTempPath(), "pigeon-check-" + Guid.NewGuid().ToString("N") + ".pigeonid");
+                var file = Path.Combine(Path.GetTempPath(), "hato-check-" + Guid.NewGuid().ToString("N") + ".hatoid");
                 int saves = 0, opens = 0;
                 ui.SaveIdAs = () => { saves++; return file; }; ui.OpenId = () => { opens++; return file; };
                 asked = null; settings.Show(); Press(settings.MoveOut);
@@ -243,7 +243,7 @@ namespace Pigeon
                 Until("and can be called off", () => saves == 0 && !File.Exists(file));
                 answer(true);
                 Until("saves the ID in a file", () => saves == 1 && ui.Notes.Words.Contains("Saved your ID") && File.ReadAllText(file).Contains("ID: " + FakeBottle.Id));
-                File.WriteAllText(file, "Pigeon ID, version 1\n\nID: " + string.Concat(Enumerable.Repeat("zyx987.", 9)) + "\n");
+                File.WriteAllText(file, "Hato ID, version 1\n\nID: " + string.Concat(Enumerable.Repeat("zyx987.", 9)) + "\n");
                 asked = null; settings.Show(); Press(settings.BringIn);
                 Until("asks before replacing an ID", () => asked != null && asked.Title.Contains("Replace the ID") && asked.Risky && opens == 1);
                 answer(true);

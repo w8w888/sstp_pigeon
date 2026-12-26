@@ -1,4 +1,4 @@
-"""The working part of the Pigeon app. The window (mac/Window.swift) draws what this reports.
+"""The working part of the Hato app. The window (mac/Window.swift) draws what this reports.
 
 Commands arrive as one JSON object per line on standard input; events leave the same way
 on standard output. Nothing listens on the network, so web pages can't reach it.
@@ -24,7 +24,7 @@ from bottle_receiver import BottleError, Disconnected, Quiet, clean, first
 
 HERE = Path(__file__).resolve().parent
 VERSION = next(p for p in (HERE / "VERSION", HERE.parent / "VERSION") if p.exists()).read_text().strip()    # in the app; in the repository
-AGENT = "Pigeon for Mac ver %s (unofficial; macOS)" % VERSION
+AGENT = "Hato for Mac ver %s (unofficial; macOS)" % VERSION
 MAX_BYTES = 5000            # our own cap; a few archived messages reach 8000, but 99% are under 750
 LONG_BYTES = 750
 SAME_AGAIN = 5 * 60         # an identical message is refused for this long
@@ -387,7 +387,7 @@ def ask_ghost(addr, command):
     try:
         with socket.create_connection(addr, 3) as s:
             s.settimeout(5)
-            s.sendall(("EXECUTE SSTP/1.3\r\nSender: Pigeon\r\nCommand: %s\r\nCharset: UTF-8\r\n\r\n" % command).encode())
+            s.sendall(("EXECUTE SSTP/1.3\r\nSender: Hato\r\nCommand: %s\r\nCharset: UTF-8\r\n\r\n" % command).encode())
             data = b""
             while len(data) < 4096:
                 try:
@@ -827,7 +827,7 @@ class App:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             f.close()
-            raise BottleError("Another copy of Pigeon is already connected. If it's the Terminal version, "
+            raise BottleError("Another copy of Hato is already connected. If it's the Terminal version, "
                               "press Control-C there, then try again.")
         self.lock_file = f
 
@@ -860,7 +860,7 @@ class App:
         if not luid:
             raise BottleError("There's no ID on this Mac yet.")
         if Path(path).resolve().parent == self.folder.resolve():
-            raise BottleError("That's the folder Pigeon keeps its own files in. Please save the ID somewhere else.")
+            raise BottleError("That's the folder Hato keeps its own files in. Please save the ID somewhere else.")
         try:
             b.write_id_file(path, luid)
         except OSError as e:
@@ -892,7 +892,7 @@ class App:
             self.release()
         self.link = None                    # so waking up doesn't reconnect with the old one
         self.state("off")
-        self.toast("Your ID is ready. Quit Pigeon on your other computer before you connect here."
+        self.toast("Your ID is ready. Quit Hato on your other computer before you connect here."
                    + (" The old one is kept as %s." % kept if kept else ""))
 
     def do_connect(self):

@@ -11,7 +11,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace Pigeon
+namespace Hato
 {
     static class CoreTests
     {
@@ -25,7 +25,7 @@ namespace Pigeon
         /// <summary>A core with its own temporary folder, pretend Bottle and pretend ghost.</summary>
         class Rig : IDisposable
         {
-            public readonly string Dir = Path.Combine(Path.GetTempPath(), "pigeon-test-" + Guid.NewGuid().ToString("N"));
+            public readonly string Dir = Path.Combine(Path.GetTempPath(), "hato-test-" + Guid.NewGuid().ToString("N"));
             public readonly FakeBottle Bottle = new FakeBottle();
             public readonly FakeGhost Ghost = new FakeGhost();
             public Recorder Win = new Recorder();
@@ -593,7 +593,7 @@ namespace Pigeon
         {
             using (var a = new Rig()) using (var b = new Rig(false)) using (var keep = new Rig(false))
             {
-                var path = keep.Dir + @"\My ID.pigeonid";
+                var path = keep.Dir + @"\My ID.hatoid";
                 a.Make(o => o.AutoConnect = false).Log.Add(new Message { Mid = "m", Channel = ST, Text = "ひみつ" });
                 a.Core.ExportId(path); True(a.Win.Wait("toast").Text.Contains("Saved your ID"));
                 Same(File.ReadAllText(path), string.Format(IdFile.Contents, ID), "the ID and nothing else");
@@ -625,11 +625,11 @@ namespace Pigeon
             using (var r = new Rig(false))
             {
                 r.Make();
-                foreach (var bad in new[] { "", "hello", string.Format(IdFile.Contents, "short"), string.Format(IdFile.Contents, ID + "\nID: " + ID), string.Format(IdFile.Contents, ID + " x"), "ID: " + ID, ID + "\n" + ID, "Pigeon ID\n", new string('x', 9000), new string('\0', 50) })
-                { int n = r.Win.Count; r.Core.ImportId(File1(r, bad)); True(r.Win.Wait("toast", null, n).Text.Contains("isn't a Pigeon ID file"), bad); }
+                foreach (var bad in new[] { "", "hello", string.Format(IdFile.Contents, "short"), string.Format(IdFile.Contents, ID + "\nID: " + ID), string.Format(IdFile.Contents, ID + " x"), "ID: " + ID, ID + "\n" + ID, "Hato ID\n", new string('x', 9000), new string('\0', 50) })
+                { int n = r.Win.Count; r.Core.ImportId(File1(r, bad)); True(r.Win.Wait("toast", null, n).Text.Contains("isn't a Hato ID file"), bad); }
                 r.Core.ImportId(r.Dir + @"\gone"); r.Win.Wait("toast", e => e.Text.Contains("couldn't be read"));
                 r.Core.ExportId(r.Dir + @"\y"); r.Win.Wait("toast", e => e.Text.Contains("no ID on this PC"));
-                r.Core.ImportId(File1(r, ID + "\n")); r.Core.Settle(); Same(r.Core.Store.Load(), ID, "a plain copy of the file Pigeon keeps");
+                r.Core.ImportId(File1(r, ID + "\n")); r.Core.Settle(); Same(r.Core.Store.Load(), ID, "a plain copy of the file Hato keeps");
                 r.Core.ExportId(r.Dir + @"\luid"); r.Win.Wait("toast", e => e.Text.Contains("somewhere else")); Same(r.Core.Store.Load(), ID);
                 r.Core.ExportId(r.Dir + @"\no\such\folder"); r.Win.Wait("toast", e => e.Text.Contains("couldn't be saved there"));
             }
@@ -655,7 +655,7 @@ namespace Pigeon
         {
             using (var r = new Rig())
             {
-                string old = r.Dir + @"\Jug", folder = r.Dir + @"\Pigeon";
+                string old = r.Dir + @"\Jug", folder = r.Dir + @"\Hato";
                 IdStore.TakeOver(old, folder); True(!Directory.Exists(folder), "nothing to bring");
                 Directory.CreateDirectory(old); File.WriteAllText(old + @"\luid", ID);
                 using (File.Open(old + @"\luid", FileMode.Open, FileAccess.Read, FileShare.None)) True(Throws<IOException>(() => IdStore.TakeOver(old, folder)).Message.Contains("couldn't be moved"));

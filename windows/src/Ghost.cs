@@ -8,7 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace Pigeon
+namespace Hato
 {
     /// <summary>Which poses a shell folder can show.</summary>
     static class Poses
@@ -265,7 +265,7 @@ namespace Pigeon
             {
                 using (var s = Net.Connect(host, port, 3000))
                 {
-                    Net.SendAll(s, Encoding.UTF8.GetBytes("EXECUTE SSTP/1.3\r\nSender: Pigeon\r\nCommand: " + command + "\r\nCharset: UTF-8\r\n\r\n"), 5000);
+                    Net.SendAll(s, Encoding.UTF8.GetBytes("EXECUTE SSTP/1.3\r\nSender: Hato\r\nCommand: " + command + "\r\nCharset: UTF-8\r\n\r\n"), 5000);
                     while (data.Count < 4096)
                     {
                         byte[] more;

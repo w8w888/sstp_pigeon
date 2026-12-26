@@ -371,10 +371,10 @@ class IdStore:
 
 # An ID file moves your ID to another computer. It holds the ID and nothing else: no log, because messages belong to
 # the people who wrote them. The Windows version (windows/src/Bottle.cs) reads and writes the same thing.
-ID_FILE = """Pigeon ID, version 1
+ID_FILE = """Hato ID, version 1
 
 This is a private ID for SSTP Bottle. It works like a password, so don't share it.
-On your other computer, choose Import ID in Pigeon and pick this file. Then delete it.
+On your other computer, choose Import ID in Hato and pick this file. Then delete it.
 
 ID: %s
 """
@@ -388,7 +388,7 @@ def write_id_file(path, luid):
 
 
 def read_id_file(path):
-    """The ID in a file made by Export ID, or in a plain copy of the file Pigeon keeps it in."""
+    """The ID in a file made by Export ID, or in a plain copy of the file Hato keeps it in."""
     try:
         with open(path, "rb") as f:
             raw = f.read(5000)
@@ -396,10 +396,10 @@ def read_id_file(path):
         raise BottleError("That file couldn't be read (%s)." % e.strerror)
     text = raw.decode("utf-8-sig", "replace").strip()
     found = [text]
-    if text.startswith("Pigeon ID"):
+    if text.startswith("Hato ID"):
         found = [line.strip()[3:].strip() for line in text.split("\n") if line.strip().startswith("ID:")]
     if len(found) != 1 or not LUID_RE.fullmatch(found[0]):
-        raise BottleError("That isn't a Pigeon ID file, or it's damaged. Nothing was changed.")
+        raise BottleError("That isn't a Hato ID file, or it's damaged. Nothing was changed.")
     return found[0]
 
 

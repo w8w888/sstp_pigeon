@@ -1,6 +1,6 @@
 # Private data: never commit
 luid*
-*.pigeonid
+*.hatoid
 lock
 settings.json
 *.sqlite3*

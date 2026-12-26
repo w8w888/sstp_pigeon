@@ -446,7 +446,7 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
 
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 520, height: 400), styleMask: [.titled, .closable], backing: .buffered, defer: true)
-        title = "Pigeon Settings"
+        title = "Hato Settings"
         isReleasedWhenClosed = false
         delegate = self
         play.addItems(withTitles: SettingsWindow.plays.map { $0.1 })
@@ -474,7 +474,7 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
             [label("Flag messages that mention:"), stack(.vertical, [words, soft("One word or name per line.")], gap: 4)],
             [NSGridCell.emptyContentView, stack(.vertical, [tick("sound", "Play a sound when one is flagged"), tick("notify", "Show a notification when one is flagged"),
                                                             soft("macOS asks you to allow these the first time. You can change it later in System Settings, under Notifications.")], gap: 6)],
-            [label("Connection:"), stack(.vertical, [tick("autoconnect", "Connect when Pigeon opens"), tick("awake", "Keep the Mac awake while connected"), soft("Closing the lid still puts it to sleep.")], gap: 6)],
+            [label("Connection:"), stack(.vertical, [tick("autoconnect", "Connect when Hato opens"), tick("awake", "Keep the Mac awake while connected"), soft("Closing the lid still puts it to sleep.")], gap: 6)],
             [label("Log:"), logs],
             [label("Your ID:"), mine]])
         grid.column(at: 0).xPlacement = .trailing
@@ -569,19 +569,19 @@ final class Interface: NSObject, NSToolbarDelegate {
         split.addSplitViewItem(side)
         split.addSplitViewItem(NSSplitViewItem(viewController: main))
         window.contentViewController = split
-        window.title = "Pigeon"
+        window.title = "Hato"
         window.tabbingMode = .disallowed
         window.contentMinSize = NSSize(width: 800, height: 560)
         window.isReleasedWhenClosed = false          // closing it keeps receiving; the Dock icon brings it back
-        let bar = NSToolbar(identifier: "Pigeon")
+        let bar = NSToolbar(identifier: "Hato")
         bar.delegate = self
         bar.displayMode = .iconOnly
         window.toolbar = bar
         window.toolbarStyle = .unified
         window.setContentSize(NSSize(width: 1000, height: 720))
         window.center()
-        window.setFrameAutosaveName("Pigeon window")
-        split.splitView.autosaveName = "Pigeon sidebar"
+        window.setFrameAutosaveName("Hato window")
+        split.splitView.autosaveName = "Hato sidebar"
 
         search.searchField.target = self
         search.searchField.action = #selector(searched)
@@ -676,7 +676,7 @@ final class Interface: NSObject, NSToolbarDelegate {
         present(a) { if $0 == .yes { then() } else if $0 == .other { otherwise() } }
     }
     private func askForID(_ problem: String = "") {
-        ask("Get an anonymous ID", (problem.isEmpty ? "" : problem + "\n\n") + "Bottle gives each person one anonymous ID, and asks that you keep using the same one. This gets yours and saves it on this Mac, readable only by you.\n\nIf you already use Pigeon on another computer, don't get a second ID. Choose Export ID there, then import the file here.",
+        ask("Get an anonymous ID", (problem.isEmpty ? "" : problem + "\n\n") + "Bottle gives each person one anonymous ID, and asks that you keep using the same one. This gets yours and saves it on this Mac, readable only by you.\n\nIf you already use Hato on another computer, don't get a second ID. Choose Export ID there, then import the file here.",
             yes: "Get My ID", no: "Not Now", other: "Import My ID…", otherwise: { [weak self] in self?.importID() }) { [weak self] in self?.core("get_id", [:]) }
     }
     func exportID() {
@@ -687,7 +687,7 @@ final class Interface: NSObject, NSToolbarDelegate {
     }
     func importID() { settings.close(); openID() }
     private func askToReplace(_ path: String) {
-        ask("Replace the ID on this Mac?", "The file holds a different ID from the one here. Bottle asks each person to keep one, so choose the one you've been using.\n\nThis disconnects you. The old ID is kept in Pigeon's folder.",
+        ask("Replace the ID on this Mac?", "The file holds a different ID from the one here. Bottle asks each person to keep one, so choose the one you've been using.\n\nThis disconnects you. The old ID is kept in Hato's folder.",
             yes: "Replace", no: "Keep This One", risky: true) { [weak self] in self?.core("import_id", ["path": path, "replace": true]) }
     }
     private func askToWipe() {

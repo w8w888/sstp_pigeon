@@ -592,7 +592,7 @@ class Saved(Base):
         self.assertEqual(json.dumps(self.win.events).count(LUID), 1)
 
     def test_moving_an_id_to_another_computer(self):
-        a, file = self.app(), str(self.dir.parent / "My ID.pigeonid")
+        a, file = self.app(), str(self.dir.parent / "My ID.hatoid")
         self.addCleanup(lambda: os.path.exists(file) and os.unlink(file))
         a.log.add("message", mid="m1", channel=ST, script=r"\hひみつ\e", text="ひみつ")
         a.command({"do": "export_id", "path": file})
@@ -639,16 +639,16 @@ class Saved(Base):
     def test_files_that_are_not_an_id(self):
         a, file = self.app(has_id=False), self.dir / "x"
         for bad in ("", "hello", b.ID_FILE % "short", b.ID_FILE % (LUID + "\nID: " + LUID), b.ID_FILE % (LUID + " x"),
-                    "ID: " + LUID, LUID + "\n" + LUID, "Pigeon ID\n", "x" * 9000, "\0" * 50):
+                    "ID: " + LUID, LUID + "\n" + LUID, "Hato ID\n", "x" * 9000, "\0" * 50):
             file.write_text(bad)
             a.command({"do": "import_id", "path": str(file)})
-            self.assertIn("isn't a Pigeon ID file", self.win.events[-1]["text"], bad)
+            self.assertIn("isn't a Hato ID file", self.win.events[-1]["text"], bad)
         a.command({"do": "import_id", "path": str(self.dir / "gone")})
         self.assertIn("couldn't be read", self.win.events[-1]["text"])
         self.assertIsNone(a.store.load())
         a.command({"do": "export_id", "path": str(file)})
         self.assertIn("no ID on this Mac", self.win.events[-1]["text"])
-        file.write_text(LUID + "\n")                    # a plain copy of the file Pigeon keeps
+        file.write_text(LUID + "\n")                    # a plain copy of the file Hato keeps
         a.command({"do": "import_id", "path": str(file)})
         self.assertEqual(a.store.load(), LUID)
         a.command({"do": "export_id", "path": str(self.dir / "luid")})
