@@ -1,4 +1,4 @@
-// Makes hato.ico, the app's icon, from the picture in icon.svg. Only needed if you change the picture:
+// Makes hato.ico, the app's icon, from ../../pigeon.jpg, the picture the Mac version uses too. Only needed if you change the picture:
 //   build.bat icon
 using System;
 using System.IO;
@@ -6,44 +6,35 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Xml.Linq;
 
 static class IconMaker
 {
-    const int Cells = 26;           // it's pixel art, this many squares across
-    static byte[] art;              // one color for each square: blue, green, red, opacity
+    static BitmapSource picture;
+    static readonly Int32Rect head = new Int32Rect(296, 8, 272, 272);       // all that can be made out when it's tiny
 
-    static void Read(string svg)
-    {
-        var v = new DrawingVisual();
-        RenderOptions.SetEdgeMode(v, EdgeMode.Aliased);
-        using (var d = v.RenderOpen())
-        {
-            d.PushTransform(new ScaleTransform(Cells / 512.0, Cells / 512.0));
-            foreach (var p in XDocument.Load(svg).Descendants().Where(e => e.Name.LocalName == "path"))
-                d.DrawGeometry((Brush)new BrushConverter().ConvertFromString((string)p.Attribute("fill") ?? "#000"), null, Geometry.Parse("F1 " + (string)p.Attribute("d")));
-        }
-        var b = new RenderTargetBitmap(Cells, Cells, 96, 96, PixelFormats.Pbgra32);
-        b.Render(v);
-        art = new byte[Cells * Cells * 4];
-        b.CopyPixels(art, Cells * 4, 0);
-    }
-
-    /// <summary>Scales the squares by area, so they stay sharp when large, blend evenly when small, and never show gaps between shapes.</summary>
+    /// <summary>The picture with rounded corners, or just the head for the small sizes.</summary>
     static BitmapSource Draw(int px)
     {
+        const int Fine = 4;                                         // drawn larger, then averaged, so the edges and feathers stay clean
+        int big = px * Fine;
+        var v = new DrawingVisual();
+        var from = px < 40 ? new CroppedBitmap(picture, head) : picture;
+        var brush = new ImageBrush(from) { Stretch = Stretch.Fill };
+        RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
+        RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
+        using (var d = v.RenderOpen()) d.DrawRoundedRectangle(brush, null, new Rect(0, 0, big, big), big * 0.2, big * 0.2);
+        var b = new RenderTargetBitmap(big, big, 96, 96, PixelFormats.Pbgra32);
+        b.Render(v);
+        var all = new byte[big * big * 4];
+        b.CopyPixels(all, big * 4, 0);
         var o = new byte[px * px * 4];
-        double one = (double)Cells / px;
-        Func<int, int, double> shared = (i, cell) => Math.Max(0, Math.Min((i + 1) * one, cell + 1) - Math.Max(i * one, cell)) / one;
         for (int y = 0; y < px; y++)
             for (int x = 0; x < px; x++)
                 for (int c = 0; c < 4; c++)
                 {
-                    double sum = 0;
-                    for (int v = (int)(y * one); v < Cells && v < (y + 1) * one; v++)
-                        for (int u = (int)(x * one); u < Cells && u < (x + 1) * one; u++)
-                            sum += art[(v * Cells + u) * 4 + c] * shared(x, u) * shared(y, v);
-                    o[(y * px + x) * 4 + c] = (byte)Math.Min(255, Math.Round(sum));
+                    int sum = 0;
+                    for (int j = 0; j < Fine; j++) for (int i = 0; i < Fine; i++) sum += all[((y * Fine + j) * big + x * Fine + i) * 4 + c];
+                    o[(y * px + x) * 4 + c] = (byte)((sum + Fine * Fine / 2) / (Fine * Fine));
                 }
         return new FormatConvertedBitmap(BitmapSource.Create(px, px, 96, 96, PixelFormats.Pbgra32, null, o, px * 4), PixelFormats.Bgra32, null, 0);
     }
@@ -66,7 +57,7 @@ static class IconMaker
     [STAThread]
     static void Main(string[] args)
     {
-        Read(args[0]);
+        picture = BitmapFrame.Create(new Uri(Path.GetFullPath(args[0])), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         var sizes = new[] { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
         var pictures = sizes.Select(s => Pack(Draw(s))).ToArray();
         using (var w = new BinaryWriter(File.Create(args[1])))

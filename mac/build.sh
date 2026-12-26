@@ -17,7 +17,7 @@ compile() {
 }
 compile &
 one=$!
-(swift "$here/icon.swift" "$here/pigeon.jpg" "$work/Hato.iconset" && iconutil -c icns -o "$app/Contents/Resources/Hato.icns" "$work/Hato.iconset") &
+(swift "$here/icon.swift" "$here/../pigeon.jpg" "$work/Hato.iconset" && iconutil -c icns -o "$app/Contents/Resources/Hato.icns" "$work/Hato.iconset") &
 two=$!
 wait $one
 wait $two

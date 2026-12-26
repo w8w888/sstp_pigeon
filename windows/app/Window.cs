@@ -685,7 +685,7 @@ namespace Hato
         void About()
         {
             var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-            Present(new Question { Title = "Hato " + v.Major + "." + v.Minor, Text = "An unofficial Windows app for SSTP Bottle. It isn't connected with or endorsed by Bottle's administrators.\n\nMIT license. Messages belong to the people who wrote them.\n\nIcon: “Cloud in a Bottle” from selfh.st/icons, CC BY 4.0, resized.", Yes = "OK" }, yes => { });
+            Present(new Question { Title = "Hato " + v.Major + "." + v.Minor, Text = "An unofficial Windows app for SSTP Bottle. It isn't connected with or endorsed by Bottle's administrators.\n\nMIT license. Messages belong to the people who wrote them.\n\nThe pigeon is from a 1906 book of pigeon breeds, credited to Anton Schöner.", Yes = "OK" }, yes => { });
         }
         void Export()
         {

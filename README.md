@@ -82,13 +82,13 @@ Messages come from strangers, over a connection Bottle doesn't encrypt, so anyon
 
 | Path | What it does |
 |---|---|
-| `VERSION`, `MANUAL.md` | The version number and manual, which both apps use |
+| `VERSION`, `MANUAL.md`, `pigeon.jpg` | The version number, manual and icon, which both apps use |
 | `src/bottle_receiver.py` | Mac: the protocol, and the receive-only Terminal version |
 | `src/bottle_core.py` | Mac: sending, voting, the log, settings and reconnecting |
-| `mac/` | Mac: the window, icon and `build.sh` |
+| `mac/` | Mac: the window and `build.sh` |
 | `tests/` | Mac: the tests |
 | `windows/src/` | Windows: everything behind the window |
-| `windows/app/` | Windows: the window, tray icon, colors and icon |
+| `windows/app/` | Windows: the window, tray icon and colors |
 | `windows/tests/` | Windows: the tests |
 | `notes/` | What changed in each release |
 | `.github/workflows/` | Builds and tests both, and publishes them together |
@@ -112,7 +112,6 @@ To publish a release, change `VERSION`, write `notes/<version>.md`, and push a t
 - With the window closed, Hato stays in the Dock on a Mac, and near the clock on Windows.
 - The list loads 100 messages at a time on a Mac, and 50 on Windows.
 - Only the Mac has the Terminal version.
-- Each has its own icon.
 
 ## Not included
 
@@ -126,10 +125,8 @@ To publish a release, change `VERSION`, write `notes/<version>.md`, and push a t
 
 ## Picture credit
 
-The Mac icon is cropped from a plate in *Illustriertes Prachtwerk sämtlicher Taubenrassen* (1906), credited to Anton Schöner. It's listed as public domain by the [Public Domain Image Archive](https://pdimagearchive.org/images/ef2c5c18-5fe0-4dfc-b745-7d231ec30da8).
-
-The Windows icon is "Cloud in a Bottle" from [selfh.st/icons](https://selfh.st/icons/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It's unchanged apart from being resized. `windows\build.bat icon` makes `hato.ico` from `icon.svg`.
+The icon, `pigeon.jpg`, is cropped from a plate in *Illustriertes Prachtwerk sämtlicher Taubenrassen* (1906), credited to Anton Schöner. It's listed as public domain by the [Public Domain Image Archive](https://pdimagearchive.org/images/ef2c5c18-5fe0-4dfc-b745-7d231ec30da8).
 
 ## License
 
-[MIT](LICENSE). It covers this code only, not the icons. Messages sent through Bottle belong to their authors.
+[MIT](LICENSE). It covers this code only. Messages sent through Bottle belong to their authors.

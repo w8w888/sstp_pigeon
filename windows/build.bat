@@ -2,7 +2,7 @@
 rem Builds build\Hato.exe. Needs only what comes with Windows 10 or 11.
 rem   build.bat         the app
 rem   build.bat tests   the tests, which contact nothing outside this PC (see tests\check.bat)
-rem   build.bat icon    makes app\hato.ico again from app\icon.svg
+rem   build.bat icon    makes app\hato.ico again from ..\pigeon.jpg
 setlocal
 pushd "%~dp0"
 set "net=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319"
@@ -28,8 +28,8 @@ goto done
 %csc% /main:Hato.CheckWindow /out:build\CheckWindow.exe %wpf% %app% %code% tests\Pretend.cs tests\CheckWindow.cs || goto failed
 goto done
 :icon
-%csc% /out:build\icon.exe %wpf% /r:System.Xml.Linq.dll app\icon.cs || goto failed
-build\icon.exe app\icon.svg app\hato.ico build\icon.png || goto failed
+%csc% /out:build\icon.exe %wpf% app\icon.cs || goto failed
+build\icon.exe ..\pigeon.jpg app\hato.ico build\icon.png || goto failed
 :done
 popd
 exit /b 0
