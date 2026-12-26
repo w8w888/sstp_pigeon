@@ -325,9 +325,9 @@ namespace Hato
             catch (Exception e)
             {
                 if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-                throw new BottleError("Your saved ID couldn't be read, so I stopped instead of asking for another one. File: " + File);
+                throw new BottleError("Your saved ID couldn't be read. Hato hasn't changed it or asked for a new one. File: " + File);
             }
-            if (!IsGood(id)) throw new BottleError("Your saved ID looks damaged, so I stopped instead of asking for another one. File: " + File);
+            if (!IsGood(id)) throw new BottleError("Your saved ID looks damaged. Hato hasn't changed it or asked for a new one. File: " + File);
             return id;
         }
 
@@ -379,21 +379,6 @@ namespace Hato
             finally { System.IO.File.Delete(temp); }
         }
 
-        /// <summary>
-        /// The app was called Jug at first. Brings its folder along the first time, so your ID, settings and log stay yours.
-        /// If that fails, it says so rather than starting afresh, which would tempt you to get a second ID.
-        /// </summary>
-        public static void TakeOver(string old, string folder)
-        {
-            if (Directory.Exists(folder) || !Directory.Exists(old)) return;
-            try { Directory.Move(old, folder); }
-            catch (Exception e)
-            {
-                if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-                throw new IOException("your files couldn't be moved from " + old + ". Close anything that's using that folder, then open Hato again. (" + e.Message.Trim() + ")");
-            }
-        }
-
         /// <summary>Makes the folder if needed, and lets only this user and Windows itself into it.</summary>
         public static void MakePrivate(string folder)
         {
@@ -419,7 +404,7 @@ namespace Hato
     {
         public const string Contents = "Hato ID, version 1\n\n"
             + "This is a private ID for SSTP Bottle. It works like a password, so don't share it.\n"
-            + "On your other computer, choose Import ID in Hato and pick this file. Then delete it.\n\nID: {0}\n";
+            + "To use it, choose Import ID in Hato's File menu.\n\nID: {0}\n";
 
         public static void Write(string path, string id) { File.WriteAllText(path, string.Format(Contents, id), Encoding.ASCII); }
 

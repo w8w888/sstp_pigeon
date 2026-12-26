@@ -23,6 +23,19 @@ func spacer() -> NSView {
 
 // MARK: sidebar
 
+/// A row in the sidebar. The check box and small text are only used by channels.
+final class ChannelCell: NSTableCellView {
+    let tick = NSButton(checkboxWithTitle: "", target: nil, action: nil), detail = label("", size: 11, color: .secondaryLabelColor)
+    func show(_ c: Channel) {
+        tick.title = c.name
+        tick.state = c.wanted ? .on : .off
+        tick.lineBreakMode = .byTruncatingTail
+        tick.setAccessibilityLabel("\(c.title), \(c.detail)")
+        toolTip = c.info.isEmpty ? nil : c.info
+        detail.stringValue = c.detail
+    }
+}
+
 final class Sidebar: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
     enum Item: Equatable { case title(String), view(String), channel(Channel), hint(String) }
     static let views = [("all", "All", "tray.full"), ("watch", "Flagged", "flag"), ("sent", "Sent by You", "paperplane")]
@@ -69,7 +82,14 @@ final class Sidebar: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         var new: [Item] = [.title("Messages")] + Sidebar.views.map { .view($0.0) } + [.title("Channels")]
         if let hint { new.append(.hint(hint)) } else { new += channels.map { .channel($0) } }
         guard new != items else { return }
+        let old = items
         items = new
+        if old.count == new.count, zip(old, new).allSatisfy({ Sidebar.same($0, $1) }) {         // the same rows, so a click in progress isn't lost
+            for (row, item) in new.enumerated() where item != old[row] {
+                if case .channel(let c) = item { (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? ChannelCell)?.show(c) }
+            }
+            return
+        }
         loading = true
         table.reloadData()
         loading = false
@@ -101,7 +121,7 @@ final class Sidebar: NSViewController, NSTableViewDataSource, NSTableViewDelegat
         switch items[row] { case .title: return 28; case .view: return 30; case .channel: return 42; case .hint: return 26 }
     }
     func tableView(_ t: NSTableView, viewFor c: NSTableColumn?, row: Int) -> NSView? {
-        let cell = NSTableCellView()
+        let cell = ChannelCell()
         func fill(_ v: NSView) {
             v.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(v)
@@ -119,16 +139,13 @@ final class Sidebar: NSViewController, NSTableViewDataSource, NSTableViewDelegat
             cell.imageView = i; cell.textField = l
             fill(stack(.horizontal, [i, l], gap: 6))
         case .channel(let ch):
-            let tick = NSButton(checkboxWithTitle: ch.name, target: self, action: #selector(tick(_:)))
-            tick.state = ch.wanted ? .on : .off
-            tick.lineBreakMode = .byTruncatingTail
-            tick.setAccessibilityLabel("\(ch.title), \(ch.detail)")
-            cell.toolTip = ch.info.isEmpty ? nil : ch.info
-            let l = label(ch.detail, size: 11, color: .secondaryLabelColor)
-            let s = stack(.vertical, [tick, l], gap: 1)
-            s.setCustomSpacing(1, after: tick)
+            cell.tick.target = self
+            cell.tick.action = #selector(tick(_:))
+            let s = stack(.vertical, [cell.tick, cell.detail], gap: 1)
+            s.setCustomSpacing(1, after: cell.tick)
             fill(s)
-            l.leadingAnchor.constraint(equalTo: tick.leadingAnchor, constant: 20).isActive = true
+            cell.detail.leadingAnchor.constraint(equalTo: cell.tick.leadingAnchor, constant: 20).isActive = true
+            cell.show(ch)
         }
         return cell
     }
@@ -467,7 +484,7 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
         id.preferredMaxLayoutWidth = 320
         id.setAccessibilityLabel("Your ID")
         let mine = stack(.vertical, [id, stack(.horizontal, [showID, copyID], gap: 8), soft("It works like a password: anyone who has it can use Bottle as you."),
-                                    stack(.horizontal, [moveOut, bringIn], gap: 8), soft("Moves your ID to another computer in a file. Your log and settings stay here.")], gap: 6)
+                                    stack(.horizontal, [moveOut, bringIn], gap: 8), soft("Export saves your ID in a file, as a backup or to use elsewhere. Import uses an ID you already have.")], gap: 6)
         mine.setCustomSpacing(12, after: mine.arrangedSubviews[2])
         let grid = NSGridView(views: [
             [label("Your ghost performs:"), play],
@@ -535,6 +552,7 @@ final class Interface: NSObject, NSToolbarDelegate {
     let search = NSSearchToolbarItem(itemIdentifier: .init("search")), split = NSSplitViewController()
     private let core: (String, Dict) -> Void
     private(set) var channels: [Channel] = [], state: Dict = ["status": "off"], options: Dict = [:]
+    private var ticking: [String: Bool] = [:]           // clicks the core hasn't answered yet
     private var people: Int?, view = "all", channel = "", text = "", seq = 0, loaded = false, clock: Timer?
     var export: () -> Void = {}, saveID: () -> Void = {}, openID: () -> Void = {}
     enum Answer { case yes, no, other }
@@ -596,7 +614,8 @@ final class Interface: NSObject, NSToolbarDelegate {
         sidebar.ticked = { [weak self] name, on in
             guard let self, let i = self.channels.firstIndex(where: { $0.name == name }) else { return }
             self.channels[i].wanted = on
-            self.core("join", ["names": self.channels.filter { $0.wanted }.map { $0.name }])
+            self.ticking[name] = on
+            self.core("join", ["name": name, "on": on])
         }
         list.act = { [weak self] in self?.did($0, $1) }
         list.older = { [weak self] in guard let self, let first = self.list.items.keys.min() else { return }; self.look(before: first) }
@@ -676,19 +695,19 @@ final class Interface: NSObject, NSToolbarDelegate {
         present(a) { if $0 == .yes { then() } else if $0 == .other { otherwise() } }
     }
     private func askForID(_ problem: String = "") {
-        ask("Get an anonymous ID", (problem.isEmpty ? "" : problem + "\n\n") + "Bottle gives each person one anonymous ID, and asks that you keep using the same one. This gets yours and saves it on this Mac, readable only by you.\n\nIf you already use Hato on another computer, don't get a second ID. Choose Export ID there, then import the file here.",
-            yes: "Get My ID", no: "Not Now", other: "Import My ID…", otherwise: { [weak self] in self?.importID() }) { [weak self] in self?.core("get_id", [:]) }
+        ask("Get an anonymous ID", (problem.isEmpty ? "" : problem + "\n\n") + "Bottle gives each person one anonymous ID, and asks that you keep using the same one. This gets yours and saves it on this Mac, readable only by you.\n\nIf you already have an ID, import it instead.",
+            yes: "Get My ID", no: "Not Now", other: "Import an ID…", otherwise: { [weak self] in self?.importID() }) { [weak self] in self?.core("get_id", [:]) }
     }
     func exportID() {
         settings.close()
         if status == "needs_id" { return toast.say("There's no ID on this Mac yet.") }
-        ask("Save your ID to a file?", "Use it to bring your ID to another computer. Your log and settings aren't included.\n\nAnyone who has the file can use Bottle as you, so don't share it, and delete it once you've imported it.",
+        ask("Export your ID?", "This saves your ID in a file that Hato can import. Your log and settings aren't included.\n\nAnyone who has the file can use Bottle as you, so keep it private.",
             yes: "Save…", no: "Cancel") { [weak self] in self?.saveID() }
     }
     func importID() { settings.close(); openID() }
     private func askToReplace(_ path: String) {
-        ask("Replace the ID on this Mac?", "The file holds a different ID from the one here. Bottle asks each person to keep one, so choose the one you've been using.\n\nThis disconnects you. The old ID is kept in Hato's folder.",
-            yes: "Replace", no: "Keep This One", risky: true) { [weak self] in self?.core("import_id", ["path": path, "replace": true]) }
+        ask("Replace the ID on this Mac?", "The file holds a different ID from the one you're using now. Bottle asks each person to keep one ID.\n\nThis disconnects you. Your current ID is kept in Hato's folder, in case you want it back.",
+            yes: "Replace", no: "Keep Current ID", risky: true) { [weak self] in self?.core("import_id", ["path": path, "replace": true]) }
     }
     private func askToWipe() {
         settings.close()
@@ -741,7 +760,13 @@ final class Interface: NSObject, NSToolbarDelegate {
             drawState(); drawChannels()
             if status == "needs_id", let s = e["text"] as? String, !s.isEmpty { askForID(s) }
         case "people": people = e["total"] as? Int; drawState()
-        case "channels": channels = (e["list"] as? [Dict] ?? []).map { Channel($0) }; drawChannels()
+        case "channels":
+            channels = (e["list"] as? [Dict] ?? []).map {
+                var c = Channel($0)
+                if let on = ticking[c.name] { if c.wanted == on { ticking[c.name] = nil } else { c.wanted = on } }      // sent before the click, so the click wins
+                return c
+            }
+            drawChannels()
         case "settings":
             let first = options.isEmpty
             options = e["data"] as? Dict ?? [:]

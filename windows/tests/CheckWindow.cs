@@ -202,6 +202,20 @@ namespace Hato
             }
             if (part == "settings")
             {
+                // Several quick clicks, while Bottle is slow and its own news keeps arriving
+                server.Slow = 400;
+                var names = new[] { ST, SC, FakeBottle.News };
+                foreach (var n in names) if (side.TickOf(n).IsChecked == true) Press(side.TickOf(n));
+                bool slipped = false;
+                var chosen = new List<string>();
+                Action<int> watch = ms => { var w = Stopwatch.StartNew(); while (w.ElapsedMilliseconds < ms) { Breathe(5); server.Push("channelUsers", "Channel: " + ST, "Num: 8"); if (names.Any(n => (side.TickOf(n).IsChecked == true) != chosen.Contains(n))) slipped = true; } };
+                watch(100);
+                foreach (var n in names) { chosen.Add(n); Press(side.TickOf(n)); watch(250); }
+                watch(1500);
+                Until("ticks stay as you left them, however fast you click", () => !slipped);
+                Until("and every channel is joined and saved", () => ui.Options.Channels.Count == 3 && names.All(n => side.TickOf(n).IsChecked == true) && !side.Words.Contains("joining"));
+                server.Slow = 0;
+                Press(side.TickOf(FakeBottle.News));
                 Press(side.TickOf(SC));
                 Until("leaving a channel", () => compose.Open.SequenceEqual(new[] { ST }));
                 var settings = ui.Settings;
@@ -238,16 +252,16 @@ namespace Hato
                 int saves = 0, opens = 0;
                 ui.SaveIdAs = () => { saves++; return file; }; ui.OpenId = () => { opens++; return file; };
                 asked = null; settings.Show(); Press(settings.MoveOut);
-                Until("exporting your ID warns you first", () => asked != null && asked.Text.Contains("don't share it") && saves == 0 && !settings.IsVisible);
+                Until("exporting your ID warns you first", () => asked != null && asked.Text.Contains("keep it private") && saves == 0 && !settings.IsVisible);
                 answer(false); Breathe(50);
                 Until("and can be called off", () => saves == 0 && !File.Exists(file));
                 answer(true);
-                Until("saves the ID in a file", () => saves == 1 && ui.Notes.Words.Contains("Saved your ID") && File.ReadAllText(file).Contains("ID: " + FakeBottle.Id));
+                Until("saves the ID in a file", () => saves == 1 && ui.Notes.Words.Contains("was exported") && File.ReadAllText(file).Contains("ID: " + FakeBottle.Id));
                 File.WriteAllText(file, "Hato ID, version 1\n\nID: " + string.Concat(Enumerable.Repeat("zyx987.", 9)) + "\n");
                 asked = null; settings.Show(); Press(settings.BringIn);
                 Until("asks before replacing an ID", () => asked != null && asked.Title.Contains("Replace the ID") && asked.Risky && opens == 1);
                 answer(true);
-                Until("replaces it, and stays disconnected", () => ui.Notes.Words.Contains("Your ID is ready") && side.State.Text == "Not connected" && core.Store.Load().StartsWith("zyx987"));
+                Until("replaces it, and stays disconnected", () => ui.Notes.Words.Contains("was imported") && side.State.Text == "Not connected" && core.Store.Load().StartsWith("zyx987"));
                 File.Delete(file); settings.Show();
                 Press(settings.Notify);
                 Until("notifications can be turned off", () => !ui.Options.Notify);
@@ -282,7 +296,7 @@ namespace Hato
                 news.State(new Status { Name = "needs_id" });
                 Until("first time", () => side.State.Text == "Not set up");
                 asked = null; Press(side.Connect);
-                Until("offers to get an ID, and warns about having two", () => asked != null && asked.Title.Contains("ID") && asked.Text.Contains("don't get a second ID"));
+                Until("offers to get an ID, or import one", () => asked != null && asked.Title.Contains("ID") && asked.Text.Contains("import it instead"));
                 { bool open = false; ui.OpenId = () => { open = true; return null; }; asked.Otherwise(); Until("or to bring one", () => open); }
                 Picture("9-first-time", ui);
                 { var q = new QuestionWindow(asked); Away(q); q.Show(); Picture("9-get-id-dark", q, true); q.Close(); }

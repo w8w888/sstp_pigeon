@@ -494,9 +494,9 @@ namespace Hato
         {
             using (var r = new Rig().Online())
             {
-                r.Core.Join(new List<string> { SC, "ない" }); r.Win.Wait("channels", e => string.Join("", e.Channels.Select(c => c.Joined ? 1 : 0)) == "010");
-                True(r.Bottle.Sent("setChannels").Last().EndsWith("Num: 1\r\nEntry: 学園街\r\n")); Same(string.Join(",", new Settings(r.Dir).Now.Channels), "学園街,ない");
-                int n = r.Win.Count; r.Core.Join(new List<string>()); r.Win.Wait("channels", e => !e.Channels.Any(c => c.Joined || c.Wanted), n);
+                r.Core.Join(ST, false); r.Core.Join(SC, true); r.Core.Join("ない", true); r.Core.Join(SC, true); r.Win.Wait("channels", e => string.Join("", e.Channels.Select(c => c.Joined ? 1 : 0)) == "010");
+                True(r.Bottle.Sent("setChannels").Last().EndsWith("Num: 1\r\nEntry: 学園街\r\n")); Same(string.Join(",", new Settings(r.Dir).Now.Channels), "ない,学園街");
+                int n = r.Win.Count; r.Core.Join(SC, false); r.Win.Wait("channels", e => !e.Channels.Any(c => c.Joined || c.Wanted), n);
             }
         }
         static void After_sleep()
@@ -595,7 +595,7 @@ namespace Hato
             {
                 var path = keep.Dir + @"\My ID.hatoid";
                 a.Make(o => o.AutoConnect = false).Log.Add(new Message { Mid = "m", Channel = ST, Text = "ひみつ" });
-                a.Core.ExportId(path); True(a.Win.Wait("toast").Text.Contains("Saved your ID"));
+                a.Core.ExportId(path); True(a.Win.Wait("toast").Text.Contains("was exported"));
                 Same(File.ReadAllText(path), string.Format(IdFile.Contents, ID), "the ID and nothing else");
                 b.Make().Hello(); b.Win.Wait("state", e => e.State.Name == "needs_id");
                 b.Core.ImportId(path); b.Win.Wait("state", e => e.State.Name == "off"); b.Core.Settle();
@@ -614,7 +614,7 @@ namespace Hato
                 Same(r.Core.Store.Load() + r.Core.Now.Name, ID + "on");
                 r.Core.ImportId(path, true); r.Core.Settle(); Same(r.Core.Store.Load() + r.Core.Now.Name, Other + "off");
                 var kept = Ids(r.Dir).Single(x => x.StartsWith("luid-replaced-")); Same(File.ReadAllText(r.Dir + "\\" + kept).Trim(), ID);
-                True(r.Win.Wait("toast", e => e.Text.Contains("ready")).Text.Contains(kept)); Same(Ids(r.Dir).Length, 2);
+                True(r.Win.Wait("toast", e => e.Text.Contains("was imported")).Text.Contains(kept)); Same(Ids(r.Dir).Length, 2);
                 int n = r.Bottle.Streams.Count; r.Core.Woke(); r.Core.Settle(); Same(r.Bottle.Streams.Count, n, "waking doesn't connect");
                 n = r.Win.Count; r.Core.ConnectToBottle(); r.Win.Wait("state", e => e.State.Name == "on", n); Same(r.Core.Link.Id, Other);
                 r.Core.ImportId(File1(r, ID), true); r.Core.Settle(); r.Core.ImportId(File1(r, Other), true); r.Core.Settle(); Same(Ids(r.Dir).Length, 4, "nothing is ever lost");
@@ -649,19 +649,6 @@ namespace Hato
                 r.Make();
                 using (new FileStream(r.Dir + @"\lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)) { r.Core.ImportId(File1(r, ID)); r.Win.Wait("toast", e => e.Text.Contains("Another copy")); }
                 Same(r.Core.Store.Load(), null);
-            }
-        }
-        static void Jugs_folder_is_brought_along()
-        {
-            using (var r = new Rig())
-            {
-                string old = r.Dir + @"\Jug", folder = r.Dir + @"\Hato";
-                IdStore.TakeOver(old, folder); True(!Directory.Exists(folder), "nothing to bring");
-                Directory.CreateDirectory(old); File.WriteAllText(old + @"\luid", ID);
-                using (File.Open(old + @"\luid", FileMode.Open, FileAccess.Read, FileShare.None)) True(Throws<IOException>(() => IdStore.TakeOver(old, folder)).Message.Contains("couldn't be moved"));
-                True(!Directory.Exists(folder) && File.Exists(old + @"\luid"), "nothing changed when it can't be moved");
-                IdStore.TakeOver(old, folder); Same(new IdStore(folder).Load(), ID); True(!Directory.Exists(old));
-                Directory.CreateDirectory(old); File.WriteAllText(old + @"\luid", Other); IdStore.TakeOver(old, folder); Same(new IdStore(folder).Load(), ID, "never over what's there");
             }
         }
         static void Damaged_settings()

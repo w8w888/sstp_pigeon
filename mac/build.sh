@@ -44,4 +44,3 @@ ditto "$app" "$to/Hato.app.new"
 if [ -e "$to/Hato.app" ]; then mv "$to/Hato.app" "$work/previous.app"; fi
 mv "$to/Hato.app.new" "$to/Hato.app"
 echo "Installed $to/Hato.app"
-if [ -e "$to/Pigeon.app" ]; then echo "Hato used to be called Pigeon. You can delete $to/Pigeon.app."; fi

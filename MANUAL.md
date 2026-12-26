@@ -10,7 +10,7 @@ This manual covers both versions. They work the same way, and it says so where t
 2. When the status says **Connected**, tick one or more channels in the sidebar.
 3. Wait for messages. It can be quiet for hours.
 
-**If you already use Hato on another computer, don't get a second ID.** See **Moving your ID** to bring yours over.
+If you already have an ID, click **Import an ID…** instead of **Get My ID**.
 
 To see messages performed, also run a ghost program, such as [Utatane](https://github.com/opera7133/Utatane) on a Mac or [SSP](http://ssp.shillest.net/) on Windows. Without one, messages still appear in Hato.
 
@@ -137,7 +137,7 @@ To choose when to connect, turn off **Connect when Hato opens** in Settings.
 - **My ghost doesn't perform anything.** Check that your ghost program is running, that it accepts SSTP messages on port 9801, and that Settings isn't set to **Nothing**. Then click **Play** on a message.
 - **It says the ghost isn't responding.** Your ghost program is open but stuck. If it's showing an error box, click **OK** on it. If that doesn't help, quit the ghost program and open it again.
 - **It says Stopped.** The reason is shown below the status. Click **Connect** to try again.
-- **It says another copy of Hato is already connected.** It may still be closing from last time, so wait a moment and click **Connect**. If the Mac's Terminal version is running, press Control-C there first.
+- **It says another copy of Hato is already connected.** It may still be closing from last time, so wait a moment and click **Connect**.
 - **I can't get an ID.** Bottle does maintenance from about 4 to 5 a.m. Japan time on the 4th of each month. Try again later.
 - **Send… is gray.** Join a channel that isn't read-only, and check the message below what you've written.
 - **No notifications appear.** They're only shown when you're in another app. Also check that Do Not Disturb is off, and that Hato is allowed: on a Mac, in System Settings, under Notifications; on Windows, in Settings, under System > Notifications.
@@ -153,21 +153,13 @@ To see it, open Settings and click **Show** under **Your ID**. **Copy** puts it 
 
 You can't see anyone else's ID, and they can't see yours. Messages on Bottle are anonymous.
 
-## Moving your ID
+**Export ID…**, in the File menu, saves your ID in a file. Use it as a backup, or to use the same ID on another computer. Keep the file private.
 
-You can use the same ID on another Mac or PC. Both need Hato 1.1 or later.
+**Import ID…** uses an ID from a file. If you already have a different ID, Hato asks before replacing it, and keeps the old one in the folder below, in a file whose name starts with `luid-replaced`.
 
-1. On the computer that has your ID, choose **Export ID…** in the File menu, and save the file.
-2. Bring the file to the other computer, on a USB drive for example. Don't post it or send it to anyone.
-3. Quit Hato on the first computer.
-4. On the other computer, choose **Import ID…** in the File menu, and pick the file. Then click **Connect**.
-5. Delete the file from both computers and the drive.
+The file holds only your ID, not your settings or log. [Messages belong to the people who wrote them](http://bottle.mikage.to/doc/start.html), and Bottle asks that logs aren't passed around.
 
-Use your ID on only one computer at a time, because Bottle allows one connection per ID.
-
-**If the other computer already has a different ID**, Hato asks before replacing it. The old one is kept in the folder below, with a name starting `luid-replaced`.
-
-**Only your ID moves.** Your log stays where it is, because [messages belong to the people who wrote them](http://bottle.mikage.to/doc/start.html), and Bottle asks that logs aren't passed around. Your settings and channels stay too, so choose those again.
+Bottle allows one connection per ID, so connect from one computer at a time.
 
 Hato keeps your ID, settings and log in this folder:
 
@@ -183,7 +175,7 @@ Anyone can write on Bottle, so Hato treats every message as untrusted. It only p
 ## Being a good guest
 
 - Don't send anything offensive. Real people read every message.
-- Connect, send and vote yourself. Bottle asks automated tools to stay away, so don't let a script or an AI assistant do it for you.
+- Connect, send and vote yourself, not with a bot or a script. Bottle asks automated tools to stay away.
 
 ## Keyboard shortcuts
 

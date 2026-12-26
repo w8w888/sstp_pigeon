@@ -57,7 +57,7 @@ namespace Hato
         public readonly Func<string, Stream> Connect;
         public bool Echo = true, TakesEntry = true, Chunked = false;
         public string Answer = "ok";
-        public int Votes = 3, Drops, Beat = 1000;       // Beat: milliseconds between blank lines, or 0 for none
+        public int Votes = 3, Drops, Beat = 1000, Slow = 0;     // Beat: milliseconds between blank lines, or 0 for none; Slow: how long joining takes
         int sent;
         Socket live;
         readonly object gate = new object();
@@ -99,6 +99,7 @@ namespace Hato
                         "CH" + (i + 1) + "_name: " + n + "\r\nCH" + (i + 1) + "_count: " + (i + 1) + "\r\nCH" + (i + 1) + "_nopost: " + (n == News ? 1 : 0) + "\r\n"));
                     break;
                 case "setChannels":
+                    if (Slow > 0) { Push("channelUsers", "Channel: " + Station, "Num: 7"); Thread.Sleep(Slow); }
                     var names = TakesEntry ? p.All("Entry") : Enumerable.Range(1, 9).SelectMany(i => p.All("Ch" + i)).ToList();
                     if (names.Count > 0 || TakesEntry) Push(new[] { "channelList", "Num: " + names.Count }.Concat(names.Select(n => "Entry: " + n + " (5)")).ToArray());
                     break;

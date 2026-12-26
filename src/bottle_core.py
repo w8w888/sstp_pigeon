@@ -194,7 +194,7 @@ def check_script(script):
         script += "\\e"
     size = len(script.encode(b.ENC, "replace"))
     if size > MAX_BYTES:
-        problems.append("It's too long: %d bytes. The limit here is %d." % (size, MAX_BYTES))
+        problems.append("It's too long: %d bytes. The limit is %d." % (size, MAX_BYTES))
     elif size > LONG_BYTES:
         warnings.append("It's long. Most messages are much shorter.")
     if not script.startswith("\\t"):
@@ -547,7 +547,7 @@ class Link(b.Receiver):
         super().__init__(app.cgi, luid, None, self.tell, **kw)
         self.app = app
         self.todo = queue.Queue()
-        self.stop = threading.Event()
+        self.stop, self.reporting = threading.Event(), threading.Lock()
         self.nudge = threading.Event()
         self.woke = False
         self.channels = []
@@ -561,12 +561,13 @@ class Link(b.Receiver):
 
     def can_post(self, name):
         c = next((c for c in self.channels if c["name"] == name), None)
-        return bool(self.online and c and not c["nopost"] and name in (self.confirmed or []))
+        return bool(self.online and c and not c["nopost"] and name in self.confirmed)
 
     def report(self):
-        joined = set(self.confirmed or [])
-        self.app.emit("channels", list=[dict(c, joined=c["name"] in joined, wanted=c["name"] in self.wanted,
-                                             open=self.can_post(c["name"])) for c in self.channels])
+        with self.reporting:            # so an older list can't arrive after a newer one
+            joined, chosen = set(self.confirmed), self.app.settings.data["channels"]      # not self.wanted, which lags behind while Bottle is answering
+            self.app.emit("channels", list=[dict(c, joined=c["name"] in joined, wanted=c["name"] in chosen,
+                                                 open=self.can_post(c["name"])) for c in self.channels])
 
     def on_message(self, p):
         script = first(p, "Script")[:b.MAX_SCRIPT + 1]      # still too long to be performed
@@ -604,7 +605,7 @@ class Link(b.Receiver):
         elif cmd == "closechannel":
             name = first(p, "Channel")
             self.wanted = [c for c in self.wanted if c != name]
-            self.confirmed = [c for c in self.confirmed or [] if c != name]
+            self.confirmed = [c for c in self.confirmed if c != name]
             self.channels = [c for c in self.channels if c["name"] != name]
             self.app.event("Bottle closed the channel " + clean(name) + ".")
             self.report()
@@ -682,7 +683,7 @@ class Link(b.Receiver):
                         failures = 0
                     if failures >= len(b.RETRY_WAITS):
                         self.gave_up = True
-                        raise BottleError("Still can't reach Bottle, so I've stopped trying.")
+                        raise BottleError("Bottle still can't be reached, so Hato stopped trying.")
                     wait = 5 if why == "the Mac was asleep" else b.RETRY_WAITS[failures] + random.uniform(0, 15)
                     failures += 1
                     self.app.event("Disconnected: %s." % why)
@@ -827,8 +828,7 @@ class App:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             f.close()
-            raise BottleError("Another copy of Hato is already connected. If it's the Terminal version, "
-                              "press Control-C there, then try again.")
+            raise BottleError("Another copy of Hato is already connected. If you just closed it, wait a moment and try again.")
         self.lock_file = f
 
     def release(self):
@@ -865,7 +865,7 @@ class App:
             b.write_id_file(path, luid)
         except OSError as e:
             raise BottleError("Your ID couldn't be saved there (%s)." % e.strerror)
-        self.toast("Saved your ID. Import it on your other computer, then delete the file.")
+        self.toast("Your ID was exported. Keep the file private.")
 
     def do_import_id(self, path, replace=False):
         """Never replaces a different ID without asking, and never connects: the other computer may still be."""
@@ -892,8 +892,8 @@ class App:
             self.release()
         self.link = None                    # so waking up doesn't reconnect with the old one
         self.state("off")
-        self.toast("Your ID is ready. Quit Hato on your other computer before you connect here."
-                   + (" The old one is kept as %s." % kept if kept else ""))
+        self.toast("Your ID was imported. Click Connect to use it."
+                   + (" Your previous ID was kept as %s." % kept if kept else ""))
 
     def do_connect(self):
         if self.thread and self.thread.is_alive():
@@ -925,12 +925,14 @@ class App:
             if self.link.gave_up and not self.thread.is_alive():
                 self.do_connect()
 
-    def do_join(self, names):
-        self.settings.update({"channels": names})
+    def do_join(self, name, on):
+        """Joins or leaves one channel. Only the change is passed on, so quick clicks can't undo each other."""
+        self.settings.update({"channels": [c for c in self.settings.data["channels"] if c != name] + [name] * bool(on)})
         self.emit("settings", data=self.settings.data)
         if self.link and self.link.online:
             self.link.todo.put([n for n in self.settings.data["channels"]
                                 if any(c["name"] == n for c in self.link.channels)])
+            self.link.report()
 
     def do_settings(self, data):
         if isinstance(data.get("persist"), bool):
@@ -997,7 +999,7 @@ class App:
             return done(False, "You can only send to a channel you've joined that accepts messages.")
         key, now = (channel, script), time.time()
         if now - self.recent.get(key, 0) < SAME_AGAIN:
-            return done(False, "You sent exactly this a moment ago, so I didn't send it twice.")
+            return done(False, "You sent exactly this a moment ago, so it wasn't sent again.")
         text = b.readable(script)
         waiting = [channel, text, None, now]
         with self.log_lock:                 # it can come back before Bottle has even answered

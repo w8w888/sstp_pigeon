@@ -155,7 +155,7 @@ import AppKit
         choose("all")
         await until("all messages while disconnected") { cards().count == 5 }
         press(own.moveOut)
-        await until("exporting your ID warns you first") { asked!.messageText.contains("Save your ID") && asked!.informativeText.contains("don't share it") && panels.isEmpty }
+        await until("exporting your ID warns you first") { asked!.messageText.contains("Export your ID") && asked!.informativeText.contains("keep it private") && panels.isEmpty }
         answer(true)
         await until("then asks where to save it") { panels == ["save"] }
         press(own.bringIn)
@@ -163,12 +163,12 @@ import AppKit
         let file = URL(fileURLWithPath: pictures).appendingPathComponent("My ID.hatoid")
         try? FileManager.default.removeItem(at: file)
         c.tell(["do": "export_id", "path": file.path])
-        await until("saves the ID in a file") { ui.toast.text.contains("Saved your ID") && ((try? String(contentsOf: file, encoding: .utf8)) ?? "").contains("ID: abc123") }
+        await until("saves the ID in a file") { ui.toast.text.contains("was exported") && ((try? String(contentsOf: file, encoding: .utf8)) ?? "").contains("ID: abc123") }
         try? "Hato ID, version 1\n\nID: \(String(repeating: "zyx987.", count: 9))\n".write(to: file, atomically: true, encoding: .utf8)
         c.tell(["do": "import_id", "path": file.path])
         await until("asks before replacing an ID") { asked!.messageText.contains("Replace the ID") && asked!.buttons[0].keyEquivalent == "" }
         answer(true)
-        await until("replaces it, and stays disconnected") { ui.toast.text.contains("Your ID is ready") && side.state.stringValue == "Not connected" }
+        await until("replaces it, and stays disconnected") { ui.toast.text.contains("was imported") && side.state.stringValue == "Not connected" }
         press(own.showID)
         await until("Settings shows the new one") { own.id.stringValue.hasPrefix("zyx987") }
         own.windowWillClose(Notification(name: NSWindow.willCloseNotification))
@@ -195,7 +195,7 @@ import AppKit
 
         ui.receive(["event": "state", "status": "needs_id", "text": ""])
         press(side.connect)
-        await until("first time: offers to get an ID, or bring one") { side.connect.title == "Get Started…" && asked!.messageText.contains("Get an anonymous ID") && asked!.buttons.map { $0.title } == ["Get My ID", "Not Now", "Import My ID…"] }
+        await until("first time: offers to get an ID, or bring one") { side.connect.title == "Get Started…" && asked!.messageText.contains("Get an anonymous ID") && asked!.buttons.map { $0.title } == ["Get My ID", "Not Now", "Import an ID…"] }
         if let a = asked { a.layout(); await picture("9-first-time", of: a.window) }
         answered(.other)
         await until("bringing one asks for the file") { panels == ["save", "open", "open"] }

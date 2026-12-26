@@ -54,7 +54,7 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
     func startCore() {
         let places = ["/Library/Developer/CommandLineTools/usr/bin/python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3"]
         guard let python = places.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-            return failed("Python wasn't found. Run xcode-select --install in Terminal, then open Hato again.")
+            return failed("Hato needs Apple's Command Line Tools. To install them, open Terminal, type xcode-select --install and press Return. Then open Hato again.")
         }
         let p = Process(), input = Pipe(), output = Pipe()
         p.executableURL = URL(fileURLWithPath: python)
@@ -67,9 +67,9 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
             DispatchQueue.main.async { self?.received(d) }
         }
         p.terminationHandler = { [weak self] _ in
-            DispatchQueue.main.async { self?.failed("Hato's working part stopped. Quit and open the app again.") }
+            DispatchQueue.main.async { self?.failed("Something in Hato stopped working. Quit Hato, then open it again.") }
         }
-        do { try p.run() } catch { return failed("Hato's working part couldn't start: \(error.localizedDescription)") }
+        do { try p.run() } catch { return failed("Hato couldn't start properly: \(error.localizedDescription)") }
         core = p
         toCore = input.fileHandleForWriting
         tell(["do": "hello"])
@@ -160,7 +160,7 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
     func tell(_ command: [String: Any]) {
         guard var d = try? JSONSerialization.data(withJSONObject: command) else { return }
         d.append(10)
-        do { try toCore?.write(contentsOf: d) } catch { failed("Hato's working part stopped. Quit and open the app again.") }
+        do { try toCore?.write(contentsOf: d) } catch { failed("Something in Hato stopped working. Quit Hato, then open it again.") }
     }
 
     func export() {
@@ -182,7 +182,7 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
     }
     func openID() {
         let p = NSOpenPanel()
-        p.message = "Choose the file you made with Export ID on your other computer."
+        p.message = "Choose an ID file."
         p.prompt = "Import"
         ui.window.makeKeyAndOrderFront(nil)
         p.beginSheetModal(for: ui.window) { [weak self] r in

@@ -6,10 +6,14 @@ It isn't connected with or endorsed by SSTP Bottle's administrators.
 
 ## Status
 
-- **Mac:** receiving has worked with the real server (December 24, 2026). **Sending and voting have only been tested against a pretend server.**
-- **Windows:** new. **It has only been tested against a pretend server and a pretend ghost program**, not yet with the real Bottle or a real SSP.
+Both versions have the same features and share one version number. This is what has been tried with the real Bottle and real ghost programs. Everything else has been tested against pretend ones.
 
-Both versions have the same features and share one version number. Before 1.1, the Mac version was called Pigeon and the Windows version was called Jug.
+| | Mac | Windows |
+|---|---|---|
+| Connecting and joining channels | Yes | Yes |
+| Receiving messages | Yes | Not yet |
+| Sending and voting | Not yet | Not yet |
+| Ghosts performing messages | With Utatane | Not yet |
 
 ## Install
 
@@ -21,8 +25,6 @@ Both versions have the same features and share one version number. Before 1.1, t
 | **Windows** | Windows 10 (version 1903 or later) or Windows 11 | Windows may warn you for the same reason. Click **More info**, then **Run anyway**. |
 
 To have messages performed, also run a ghost program that listens for SSTP on port 9801, such as [Utatane](https://github.com/opera7133/Utatane) or [SSP](http://ssp.shillest.net/). Without one, messages only appear in the window.
-
-**If you used Pigeon or Jug,** quit it before you open Hato. Hato keeps your ID, settings and log by itself. You can then delete the old app.
 
 ### Build it yourself
 
@@ -42,7 +44,7 @@ On Windows, download the repository and double-click `windows\build.bat`. It mak
 
 Click **Get Started…** the first time to get an anonymous ID from Bottle, then tick the channels you want to join.
 
-**If you already use Hato on another computer, bring your ID over instead of getting a second one.** Choose **Export ID…** there and **Import ID…** here, both in the File menu. The file holds only your ID, not your log. See [Moving your ID](MANUAL.md#moving-your-id).
+To back up your ID or use it on another computer, choose **Export ID…** and **Import ID…** in the File menu. The file holds only your ID. See [Your ID](MANUAL.md#your-id).
 
 **[Read the manual](MANUAL.md)** for everything else. It's also in Hato, under Help > Hato Manual.
 

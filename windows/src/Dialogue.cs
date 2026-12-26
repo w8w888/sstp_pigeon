@@ -173,7 +173,7 @@ namespace Hato
             if (problems.Count == 0 && urls == 0 && ToRows(script).Count == 0) problems.Add("There's nothing to say yet.");
             script = Script.WithEnd(script);
             done.Bytes = Text.Sjis.GetByteCount(script);
-            if (done.Bytes > MaxBytes) problems.Add("It's too long: " + done.Bytes + " bytes. The limit here is " + MaxBytes + ".");
+            if (done.Bytes > MaxBytes) problems.Add("It's too long: " + done.Bytes + " bytes. The limit is " + MaxBytes + ".");
             else if (done.Bytes > LongBytes) done.Warnings.Add("It's long. Most messages are much shorter.");
             if (!script.StartsWith(@"\t", StringComparison.Ordinal)) done.Warnings.Add(@"Bottle suggests starting with \t, so other events don't interrupt it.");
             done.Script = script;

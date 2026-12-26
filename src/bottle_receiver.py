@@ -320,11 +320,11 @@ class IdStore:
         except FileNotFoundError:
             return None
         except (OSError, UnicodeError):
-            raise BottleError("Your saved ID couldn't be read, so I stopped instead of "
-                              "asking for another one. File: %s" % self.path)
+            raise BottleError("Your saved ID couldn't be read. Hato hasn't changed it "
+                              "or asked for a new one. File: %s" % self.path)
         if not LUID_RE.fullmatch(luid):
-            raise BottleError("Your saved ID looks damaged, so I stopped instead of "
-                              "asking for another one. File: %s" % self.path)
+            raise BottleError("Your saved ID looks damaged. Hato hasn't changed it "
+                              "or asked for a new one. File: %s" % self.path)
         os.chmod(self.path, 0o600)
         return luid
 
@@ -374,7 +374,7 @@ class IdStore:
 ID_FILE = """Hato ID, version 1
 
 This is a private ID for SSTP Bottle. It works like a password, so don't share it.
-On your other computer, choose Import ID in Hato and pick this file. Then delete it.
+To use it, choose Import ID in Hato's File menu.
 
 ID: %s
 """
@@ -502,7 +502,7 @@ class Receiver:
         self.cgi, self.luid, self.speaker, self.say = cgi, luid, speaker, say
         self.connect, self.confirm_wait = connect, confirm_wait
         self.wanted = []                # channels the user chose
-        self.confirmed = None           # channels the server says we're in
+        self.confirmed = []             # channels the server says we're in
         self.tried_numbered = False
         self.join_deadline = None
         self.seen = deque(maxlen=500)   # message IDs, so nothing repeats after a reconnect
@@ -510,7 +510,7 @@ class Receiver:
 
     def join(self, numbered=False):
         self.tried_numbered = numbered
-        self.confirmed = None
+        self.confirmed = [c for c in self.confirmed if c in self.wanted]        # we're still in the ones we're keeping
         self.cgi.join(self.luid, self.wanted, numbered)
         self.join_deadline = time.monotonic() + self.confirm_wait
 
@@ -519,7 +519,7 @@ class Receiver:
         if self.join_deadline is None or time.monotonic() < self.join_deadline:
             return
         self.join_deadline = None
-        if set(self.confirmed or []) >= set(self.wanted):
+        if set(self.confirmed) >= set(self.wanted):
             return
         if not self.tried_numbered:
             self.join(numbered=True)
@@ -633,7 +633,7 @@ class Receiver:
                 if time.monotonic() - started > STABLE_AFTER:
                     failures = 0
                 if failures >= len(RETRY_WAITS):
-                    raise BottleError("Still can't reach Bottle, so I've stopped trying.")
+                    raise BottleError("Bottle still can't be reached, so Hato stopped trying.")
                 wait = RETRY_WAITS[failures] + random.uniform(0, 15)
                 failures += 1
                 self.say("Disconnected: %s. Trying again in about %d minute(s)."

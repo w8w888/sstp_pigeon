@@ -73,30 +73,31 @@ namespace Hato
 
         public bool CanPost(string name)
         {
-            lock (gate) return online && confirmed != null && confirmed.Contains(name) && channels.Any(c => c.Name == name && !c.NoPost);
+            lock (gate) return online && confirmed.Contains(name) && channels.Any(c => c.Name == name && !c.NoPost);
         }
         public void Report()
         {
-            List<Channel> list;
-            lock (gate)
-                list = channels.Select(c =>
+            lock (gate)                 // held while telling, so an older list can't arrive after a newer one
+            {
+                var chosen = core.Settings.Now.Channels;            // not "wanted", which lags behind while Bottle is answering
+                core.News.Channels(channels.Select(c =>
                 {
                     var x = c.Copy();
-                    x.Joined = confirmed != null && confirmed.Contains(c.Name); x.Wanted = wanted.Contains(c.Name); x.Open = CanPost(c.Name); x.Live = online;
+                    x.Joined = confirmed.Contains(c.Name); x.Wanted = chosen.Contains(c.Name); x.Open = CanPost(c.Name); x.Live = online;
                     return x;
-                }).ToList();
-            core.News.Channels(list);
+                }).ToList());
+            }
         }
 
         void Join(bool numbered = false)
         {
             triedNumbered = numbered;
-            lock (gate) confirmed = null;
+            lock (gate) confirmed = confirmed.Where(wanted.Contains).ToList();      // we're still in the ones we're keeping
             core.Cgi.Join(Id, wanted, numbered);
             joinDeadline = DateTime.UtcNow.AddSeconds(ConfirmWait);
         }
         void Rejoin() { try { Join(); } catch (BottleError) { Join(true); } }
-        bool AllConfirmed { get { lock (gate) return wanted.All(w => confirmed != null && confirmed.Contains(w)); } }
+        bool AllConfirmed { get { lock (gate) return wanted.All(confirmed.Contains); } }
 
         /// <summary>If the server hasn't confirmed our channels, tries the older format once.</summary>
         void CheckJoin()
@@ -166,7 +167,7 @@ namespace Hato
                     lock (gate)
                     {
                         wanted = wanted.Where(c => c != name).ToList();
-                        confirmed = (confirmed ?? new List<string>()).Where(c => c != name).ToList();
+                        confirmed = confirmed.Where(c => c != name).ToList();
                         channels = channels.Where(c => c.Name != name).ToList();
                     }
                     core.Event("Bottle closed the channel " + Text.Clean(name) + ".");
@@ -252,7 +253,7 @@ namespace Hato
                         if (failures >= RetryWaits.Length)
                         {
                             GaveUp = true;
-                            throw new BottleError("Still can't reach Bottle, so I've stopped trying.");
+                            throw new BottleError("Bottle still can't be reached, so Hato stopped trying.");
                         }
                         var wait = e.Asleep ? 5 : RetryWaits[failures] + random.NextDouble() * Jitter;
                         failures++;
@@ -470,7 +471,7 @@ namespace Hato
                     if (!(e is IOException || e is UnauthorizedAccessException)) throw;
                     throw new BottleError("Your ID couldn't be saved there (" + e.Message.Trim().TrimEnd('.') + ").");
                 }
-                Toast("Saved your ID. Import it on your other computer, then delete the file.");
+                Toast("Your ID was exported. Keep the file private.");
             });
         }
 
@@ -500,7 +501,7 @@ namespace Hato
                 finally { Release(); }
                 Link = null;                                // so waking up doesn't reconnect with the old one
                 SetState(new Status());
-                Toast("Your ID is ready. Quit Hato on your other computer before you connect here." + (kept != null ? " The old one is kept as " + kept + "." : ""));
+                Toast("Your ID was imported. Click Connect to use it." + (kept != null ? " Your previous ID was kept as " + kept + "." : ""));
             });
         }
 
@@ -533,12 +534,15 @@ namespace Hato
                 if (Link.GaveUp && Link.Thread.Join(3000)) ConnectNow();
             });
         }
-        public void Join(List<string> names)
+        /// <summary>Joins or leaves one channel. Only the change is passed on, so quick clicks can't undo each other.</summary>
+        public void Join(string name, bool on)
         {
             commands.Add(() =>
             {
-                News.Options(Settings.Change(o => o.Channels = names));
-                if (Link != null) Link.Choose(Settings.Now.Channels);
+                News.Options(Settings.Change(o => { o.Channels = o.Channels.Where(c => c != name).ToList(); if (on) o.Channels.Add(name); }));
+                if (Link == null) return;
+                Link.Choose(Settings.Now.Channels);
+                Link.Report();
             });
         }
 
@@ -622,7 +626,7 @@ namespace Hato
                 var key = channel + "\n" + c.Script;
                 var at = Clock();
                 DateTime last;
-                if (recent.TryGetValue(key, out last) && at - last < SameAgain) { done(false, "You sent exactly this a moment ago, so I didn't send it twice.", false); return; }
+                if (recent.TryGetValue(key, out last) && at - last < SameAgain) { done(false, "You sent exactly this a moment ago, so it wasn't sent again.", false); return; }
                 Sent mine;
                 Message row;
                 lock (logGate)                      // it can come back before Bottle has even answered

@@ -451,7 +451,7 @@ namespace Hato
             Id.SetResourceReference(FontFamilyProperty, "Code");
             AutomationProperties.SetName(Id, "Your ID");
             row("Your ID:", 6, Ui.Stack(false, Id, Ui.Stack(true, ShowId, CopyId.Gap(8)).Gap(0, 8), Soft("It works like a password: anyone who has it can use Bottle as you."),
-                Ui.Stack(true, MoveOut, BringIn.Gap(8)).Gap(0, 12), Soft("Moves your ID to another computer in a file. Your log and settings stay here.")));
+                Ui.Stack(true, MoveOut, BringIn.Gap(8)).Gap(0, 12), Soft("Export saves your ID in a file, as a backup or to use elsewhere. Import uses an ID you already have.")));
             GotId("");
             Content = new ScrollViewer { Content = g, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Max(300, SystemParameters.WorkArea.Height - 60) };     // for small screens
             PreviewKeyDown += (o, e) => { if (e.Key == Key.Escape || e.Key == Key.W && Keyboard.Modifiers == ModifierKeys.Control) { Close(); e.Handled = true; } };
@@ -529,6 +529,7 @@ namespace Hato
         public readonly Menu Bar = new Menu { VerticalAlignment = VerticalAlignment.Center };
         public Core Core { get; private set; }
         List<Channel> channels = new List<Channel>();
+        readonly Dictionary<string, bool> ticking = new Dictionary<string, bool>();        // clicks the core hasn't answered yet
         public Status Status = new Status();
         public Options Options { get; private set; }
         int? people;
@@ -549,7 +550,7 @@ namespace Hato
             Width = 1020; Height = 740; MinWidth = 860; MinHeight = 580;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             SaveIdAs = () => { var d = new Microsoft.Win32.SaveFileDialog { FileName = "Hato ID.hatoid", Filter = idFiles, DefaultExt = ".hatoid" }; return d.ShowDialog(this) == true ? d.FileName : null; };
-            OpenId = () => { Reveal(); var d = new Microsoft.Win32.OpenFileDialog { Title = "Import ID: choose the file you made on your other computer", Filter = idFiles }; return d.ShowDialog(this) == true ? d.FileName : null; };
+            OpenId = () => { Reveal(); var d = new Microsoft.Win32.OpenFileDialog { Title = "Import ID", Filter = idFiles }; return d.ShowDialog(this) == true ? d.FileName : null; };
             Present = (q, then) =>
             {
                 Reveal();
@@ -607,8 +608,8 @@ namespace Hato
             {
                 var c = channels.FirstOrDefault(x => x.Name == name);
                 if (c == null) return;
-                c.Wanted = on;
-                Core.Join(channels.Where(x => x.Wanted).Select(x => x.Name).ToList());
+                c.Wanted = ticking[name] = on;
+                Core.Join(name, on);
             };
             List.Did = Did;
             List.Older = () => { if (List.Items.Count > 0) Look(List.Items.Keys.First()); };
@@ -703,8 +704,8 @@ namespace Hato
             if (Status.Name == "needs_id") { Notes.Say("There's no ID on this PC yet."); return; }
             Present(new Question
             {
-                Title = "Save your ID to a file?", Yes = "Save…", No = "Cancel",
-                Text = "Use it to bring your ID to another computer. Your log and settings aren't included.\n\nAnyone who has the file can use Bottle as you, so don't share it, and delete it once you've imported it."
+                Title = "Export your ID?", Yes = "Save…", No = "Cancel",
+                Text = "This saves your ID in a file that Hato can import. Your log and settings aren't included.\n\nAnyone who has the file can use Bottle as you, so keep it private."
             }, yes => { var path = yes ? SaveIdAs() : null; if (path != null) Core.ExportId(path); });
         }
         public void ImportId()
@@ -718,8 +719,8 @@ namespace Hato
         {
             Later(() => Present(new Question
             {
-                Title = "Replace the ID on this PC?", Yes = "Replace", No = "Keep This One", Risky = true,
-                Text = "The file holds a different ID from the one here. Bottle asks each person to keep one, so choose the one you've been using.\n\nThis disconnects you. The old ID is kept in Hato's folder."
+                Title = "Replace the ID on this PC?", Yes = "Replace", No = "Keep Current ID", Risky = true,
+                Text = "The file holds a different ID from the one you're using now. Bottle asks each person to keep one ID.\n\nThis disconnects you. Your current ID is kept in Hato's folder, in case you want it back."
             }, yes => { if (yes) Core.ImportId(path, true); }));
         }
 
@@ -770,8 +771,8 @@ namespace Hato
             {
                 Title = "Get an anonymous ID", Yes = "Get My ID", No = "Not Now",
                 Text = (problem != "" ? problem + "\n\n" : "") + "Bottle gives each person one anonymous ID, and asks that you keep using the same one. This gets yours and saves it on this PC, where only your Windows account can read it."
-                    + "\n\nIf you already use Hato on another computer, don't get a second ID. Choose Export ID there, then import the file here.",
-                Other = "Import My ID…", Otherwise = ImportId
+                    + "\n\nIf you already have an ID, import it instead.",
+                Other = "Import an ID…", Otherwise = ImportId
             }, yes => { if (yes) Core.GetId(); });
         }
         void AskToWipe()
@@ -832,7 +833,20 @@ namespace Hato
             });
         }
         void INews.People(int total) { Later(() => { people = total; DrawState(); }); }
-        void INews.Channels(List<Channel> list) { Later(() => { channels = list; DrawChannels(); }); }
+        void INews.Channels(List<Channel> list)
+        {
+            Later(() =>
+            {
+                foreach (var c in list)
+                {
+                    bool on;
+                    if (!ticking.TryGetValue(c.Name, out on)) continue;
+                    if (c.Wanted == on) ticking.Remove(c.Name); else c.Wanted = on;         // sent before the click, so the click wins
+                }
+                channels = list;
+                DrawChannels();
+            });
+        }
         void INews.Options(Options o)
         {
             Later(() =>

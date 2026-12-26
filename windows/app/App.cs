@@ -139,19 +139,10 @@ namespace Hato
                 if (!first) { AllowSetForegroundWindow(-1); show.Set(); return; }       // it's already running, so bring it forward
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 Theme.Load();
-                var folders = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string folder = Path.Combine(folders, "Hato"), old = Path.Combine(folders, "Jug");        // the app's first name
-                Mutex jug;
-                if (!Directory.Exists(folder) && Directory.Exists(old) && Mutex.TryOpenExisting(@"Local\Jug for SSTP Bottle", out jug))
-                {
-                    MessageBox.Show("Jug is now called Hato, and it's still running. To bring over your ID, settings and log, right-click Jug's icon near the clock, choose Exit and Disconnect, then open Hato again.", "Hato", MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
-                }
                 window = new MainWindow();
                 try
                 {
-                    IdStore.TakeOver(old, folder);
-                    core = new Core(folder, window);
+                    core = new Core(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hato"), window);
                 }
                 catch (Exception e)
                 {

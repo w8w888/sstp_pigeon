@@ -33,6 +33,7 @@ class Server(FakeBottle):
     def __init__(self):
         super().__init__(hold=0)
         self.echo, self.answer, self.votes, self.gone = True, "ok", 3, threading.Event()
+        self.slow = 0                                   # how long joining takes
         self.n, self.drops, self.beat = 0, 0, 1        # beat: seconds between blank lines; keep it longer than Link.TICK, as on the real server
 
     def on_slpp(self, conn):
@@ -66,6 +67,9 @@ class Server(FakeBottle):
                 i, n, i, i, i, n == RO) for i, n in enumerate((ST, SC, RO), 1))
         elif cmd == "setChannels":
             names = p.get("entry", [])
+            if self.slow:
+                self.push(["channelUsers", "Channel: " + ST, "Num: 7"])
+                time.sleep(self.slow)
             self.push(["channelList", "Num: %d" % len(names)] + ["Entry: %s (5)" % n for n in names])
         elif cmd == "sendBroadcast":
             if self.answer == "refuse":
@@ -510,13 +514,29 @@ class Connection(Base):
 
     def test_changing_channels(self):
         self.online(ST)
-        self.a.command({"do": "join", "names": [SC, "ない"]})
+        for name, on in ((ST, False), (SC, True), ("ない", True), (SC, True)):
+            self.a.command({"do": "join", "name": name, "on": on})
         self.win.wait("channels", lambda e: [x["joined"] for x in e["list"]] == [False, True, False])
         self.assertIn("Num: 1\r\nEntry: 学園街", self.server.sent("setChannels")[-1])
-        self.assertEqual(c.Settings(self.dir).data["channels"], [SC, "ない"])
+        self.assertEqual(c.Settings(self.dir).data["channels"], ["ない", SC])
         n = len(self.win.events)
-        self.a.command({"do": "join", "names": []})
+        self.a.command({"do": "join", "name": SC, "on": False})
         self.win.wait("channels", lambda e: not any(x["joined"] or x["wanted"] for x in e["list"]), since=n)
+
+    def test_quick_clicks_while_bottle_is_slow(self):
+        self.online(ST)
+        self.server.slow = 0.4
+        n = len(self.win.events)
+        for name in (SC, RO):                       # news about the first arrives after the second is clicked
+            self.a.command({"do": "join", "name": name, "on": True})
+            time.sleep(0.45)
+        self.win.wait("channels", lambda e: all(x["joined"] for x in e["list"]), since=n)
+        lists = [{x["name"]: x for x in e["list"]} for e in self.win.events[n:] if e["event"] == "channels"]
+        for name in (ST, SC, RO):
+            told = [e[name]["wanted"] for e in lists]
+            self.assertEqual(told, sorted(told), "unticked itself: " + name)
+        self.assertTrue(all(e[ST]["joined"] and e[ST]["open"] for e in lists), "looked as if we'd left")
+        self.assertEqual(c.Settings(self.dir).data["channels"], [ST, SC, RO])
 
     def test_after_sleep(self):
         with mock.patch.object(c, "random", mock.Mock(uniform=lambda *a: 0)):
@@ -546,7 +566,7 @@ class Connection(Base):
         with open(self.dir / "lock", "w") as f:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.app().command({"do": "hello"})
-            self.assertIn("Control-C", self.win.wait("state", lambda e: e["status"] == "error")["text"])
+            self.assertIn("Another copy", self.win.wait("state", lambda e: e["status"] == "error")["text"])
         self.assertEqual(self.server.requests + self.server.slpp, [])
 
     def test_gives_up_then_tries_after_wake(self):
@@ -596,7 +616,7 @@ class Saved(Base):
         self.addCleanup(lambda: os.path.exists(file) and os.unlink(file))
         a.log.add("message", mid="m1", channel=ST, script=r"\hひみつ\e", text="ひみつ")
         a.command({"do": "export_id", "path": file})
-        self.assertIn("Saved your ID", self.win.wait("toast")["text"])
+        self.assertIn("was exported", self.win.wait("toast")["text"])
         text = open(file, "rb").read()
         self.assertEqual(text.decode("ascii"), b.ID_FILE % LUID)        # the ID and nothing else
         self.assertEqual(os.stat(file).st_mode & 0o777, 0o600)
