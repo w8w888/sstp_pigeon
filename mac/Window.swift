@@ -437,8 +437,10 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
     lazy var wipe = Button("Delete the Log…") { [weak self] in self?.wiping() }
     lazy var showID = Button("Show") { [weak self] in self?.toggleID() }
     lazy var copyID = Button("Copy") { [weak self] in self?.copyTheID() }
+    lazy var moveOut = Button("Export ID…") { [weak self] in self?.exporting() }
+    lazy var bringIn = Button("Import ID…") { [weak self] in self?.importing() }
     let id = label("", wraps: true)
-    var core: (String, Dict) -> Void = { _, _ in }, wiping: () -> Void = {}
+    var core: (String, Dict) -> Void = { _, _ in }, wiping: () -> Void = {}, exporting: () -> Void = {}, importing: () -> Void = {}
     private var now: Dict = [:], shownID = "", askedForID = false
     static let plays = [("all", "Every message"), ("own", "Only messages written for it"), ("none", "Nothing (just show them here)")]
 
@@ -464,13 +466,15 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
         id.lineBreakMode = .byCharWrapping
         id.preferredMaxLayoutWidth = 320
         id.setAccessibilityLabel("Your ID")
-        let mine = stack(.vertical, [id, stack(.horizontal, [showID, copyID], gap: 8), soft("It works like a password: anyone who has it can use Bottle as you.")], gap: 6)
+        let mine = stack(.vertical, [id, stack(.horizontal, [showID, copyID], gap: 8), soft("It works like a password: anyone who has it can use Bottle as you."),
+                                    stack(.horizontal, [moveOut, bringIn], gap: 8), soft("Moves your ID to another computer in a file. Your log and settings stay here.")], gap: 6)
+        mine.setCustomSpacing(12, after: mine.arrangedSubviews[2])
         let grid = NSGridView(views: [
             [label("Your ghost performs:"), play],
             [label("Flag messages that mention:"), stack(.vertical, [words, soft("One word or name per line.")], gap: 4)],
             [NSGridCell.emptyContentView, stack(.vertical, [tick("sound", "Play a sound when one is flagged"), tick("notify", "Show a notification when one is flagged"),
                                                             soft("macOS asks you to allow these the first time. You can change it later in System Settings, under Notifications.")], gap: 6)],
-            [label("Connection:"), stack(.vertical, [tick("autoconnect", "Connect when the app opens"), tick("awake", "Keep the Mac awake while connected"), soft("Closing the lid still puts it to sleep.")], gap: 6)],
+            [label("Connection:"), stack(.vertical, [tick("autoconnect", "Connect when Pigeon opens"), tick("awake", "Keep the Mac awake while connected"), soft("Closing the lid still puts it to sleep.")], gap: 6)],
             [label("Log:"), logs],
             [label("Your ID:"), mine]])
         grid.column(at: 0).xPlacement = .trailing
@@ -532,12 +536,16 @@ final class Interface: NSObject, NSToolbarDelegate {
     private let core: (String, Dict) -> Void
     private(set) var channels: [Channel] = [], state: Dict = ["status": "off"], options: Dict = [:]
     private var people: Int?, view = "all", channel = "", text = "", seq = 0, loaded = false, clock: Timer?
-    var export: () -> Void = {}
-    /// Shows a question over the window; the first button means yes. The window check replaces it.
-    lazy var present: (NSAlert, @escaping (Bool) -> Void) -> Void = { [weak self] a, done in
+    var export: () -> Void = {}, saveID: () -> Void = {}, openID: () -> Void = {}
+    enum Answer { case yes, no, other }
+    /// Shows a question over the window; its buttons mean yes, no and, if there's a third, other. The window check replaces it.
+    lazy var present: (NSAlert, @escaping (Answer) -> Void) -> Void = { [weak self] a, done in
         guard let w = self?.window else { return }
         w.makeKeyAndOrderFront(nil)
-        a.beginSheetModal(for: w) { done($0 == .alertFirstButtonReturn) }
+        a.beginSheetModal(for: w) { r in
+            let answer: Answer = r == .alertFirstButtonReturn ? .yes : r == .alertThirdButtonReturn ? .other : .no
+            DispatchQueue.main.async { done(answer) }           // once this question is gone, because the answer may open another
+        }
     }
 
     init(core: @escaping (String, Dict) -> Void) {
@@ -593,10 +601,12 @@ final class Interface: NSObject, NSToolbarDelegate {
         list.act = { [weak self] in self?.did($0, $1) }
         list.older = { [weak self] in guard let self, let first = self.list.items.keys.min() else { return }; self.look(before: first) }
         compose.core = core
-        compose.ask = { [weak self] in self?.present($0, $1) }
+        compose.ask = { [weak self] a, done in self?.present(a) { done($0 == .yes) } }
         compose.toast = { [weak self] in self?.toast.say($0) }
         settings.core = core
         settings.wiping = { [weak self] in self?.askToWipe() }
+        settings.exporting = { [weak self] in self?.exportID() }
+        settings.importing = { [weak self] in self?.importID() }
         clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in if self?.status == "waiting" { self?.drawState() } }
         drawChannels(); drawState()
     }
@@ -655,18 +665,30 @@ final class Interface: NSObject, NSToolbarDelegate {
     func fail(_ text: String) { state = ["status": "error", "text": text]; drawState(); drawChannels() }
 
     // Questions
-    private func ask(_ title: String, _ text: String, yes: String, no: String, risky: Bool = false, _ then: @escaping () -> Void) {
+    private func ask(_ title: String, _ text: String, yes: String, no: String, other: String? = nil, risky: Bool = false, otherwise: @escaping () -> Void = {}, _ then: @escaping () -> Void) {
         let a = NSAlert()
         a.messageText = title
         a.informativeText = text
         let y = a.addButton(withTitle: yes)
         a.addButton(withTitle: no).keyEquivalent = "\u{1b}"
+        if let other { a.addButton(withTitle: other) }
         if risky { a.alertStyle = .critical; y.hasDestructiveAction = true; y.keyEquivalent = "" }
-        present(a) { if $0 { then() } }
+        present(a) { if $0 == .yes { then() } else if $0 == .other { otherwise() } }
     }
     private func askForID(_ problem: String = "") {
-        ask("Get an anonymous ID", (problem.isEmpty ? "" : problem + "\n\n") + "Bottle gives each person one anonymous ID, and asks that you keep using the same one. This gets yours and saves it on this Mac, readable only by you.",
-            yes: "Get My ID", no: "Not Now") { [weak self] in self?.core("get_id", [:]) }
+        ask("Get an anonymous ID", (problem.isEmpty ? "" : problem + "\n\n") + "Bottle gives each person one anonymous ID, and asks that you keep using the same one. This gets yours and saves it on this Mac, readable only by you.\n\nIf you already use Pigeon on another computer, don't get a second ID. Choose Export ID there, then import the file here.",
+            yes: "Get My ID", no: "Not Now", other: "Import My ID…", otherwise: { [weak self] in self?.importID() }) { [weak self] in self?.core("get_id", [:]) }
+    }
+    func exportID() {
+        settings.close()
+        if status == "needs_id" { return toast.say("There's no ID on this Mac yet.") }
+        ask("Save your ID to a file?", "Use it to bring your ID to another computer. Your log and settings aren't included.\n\nAnyone who has the file can use Bottle as you, so don't share it, and delete it once you've imported it.",
+            yes: "Save…", no: "Cancel") { [weak self] in self?.saveID() }
+    }
+    func importID() { settings.close(); openID() }
+    private func askToReplace(_ path: String) {
+        ask("Replace the ID on this Mac?", "The file holds a different ID from the one here. Bottle asks each person to keep one, so choose the one you've been using.\n\nThis disconnects you. The old ID is kept in Pigeon's folder.",
+            yes: "Replace", no: "Keep This One", risky: true) { [weak self] in self?.core("import_id", ["path": path, "replace": true]) }
     }
     private func askToWipe() {
         settings.close()
@@ -738,6 +760,7 @@ final class Interface: NSObject, NSToolbarDelegate {
             if list.items[m.id] != nil || fits(m) { list.put(m); list.show(m.kind == "sent" ? .end : .asIs, changed: m.id) }
             if !m.ghost.isEmpty { compose.ghost(m.ghost) }
         case "change": if let m = item, list.items[m.id] != nil { list.put(m); list.show(changed: m.id) }
+        case "replace_id": askToReplace(e["path"] as? String ?? "")
         case "id": settings.got(id: e["id"] as? String ?? "")
         case "ghosts": compose.ghosts(e["list"] as? [String] ?? [])
         case "checked": compose.got(e)

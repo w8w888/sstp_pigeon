@@ -344,6 +344,64 @@ class IdStore:
             os.unlink(tmp)
         return luid
 
+    def replace(self, luid):
+        """Puts in an ID you already had. The one that was here is kept beside it; returns that file's name."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.folder, 0o700)
+        kept = None
+        fd, tmp = tempfile.mkstemp(dir=self.folder)
+        try:
+            with os.fdopen(fd, "w", encoding="ascii") as f:
+                f.write(luid + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            if self.path.exists():
+                stamp, n = time.strftime("luid-replaced-%Y%m%d-%H%M%S"), 1
+                kept = self.folder / stamp
+                while kept.exists():
+                    n += 1
+                    kept = self.folder / ("%s-%d" % (stamp, n))
+                os.link(self.path, kept)
+            os.replace(tmp, self.path)
+        except BaseException:
+            os.unlink(tmp)
+            raise
+        return kept and kept.name
+
+
+# An ID file moves your ID to another computer. It holds the ID and nothing else: no log, because messages belong to
+# the people who wrote them. The Windows version (windows/src/Bottle.cs) reads and writes the same thing.
+ID_FILE = """Pigeon ID, version 1
+
+This is a private ID for SSTP Bottle. It works like a password, so don't share it.
+On your other computer, choose Import ID in Pigeon and pick this file. Then delete it.
+
+ID: %s
+"""
+
+
+def write_id_file(path, luid):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as f:
+        os.chmod(path, 0o600)                           # also when it replaces an older file
+        f.write(ID_FILE % luid)
+
+
+def read_id_file(path):
+    """The ID in a file made by Export ID, or in a plain copy of the file Pigeon keeps it in."""
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(5000)
+    except OSError as e:
+        raise BottleError("That file couldn't be read (%s)." % e.strerror)
+    text = raw.decode("utf-8-sig", "replace").strip()
+    found = [text]
+    if text.startswith("Pigeon ID"):
+        found = [line.strip()[3:].strip() for line in text.split("\n") if line.strip().startswith("ID:")]
+    if len(found) != 1 or not LUID_RE.fullmatch(found[0]):
+        raise BottleError("That isn't a Pigeon ID file, or it's damaged. Nothing was changed.")
+    return found[0]
+
 
 # -------------------------------------------------------------- talking to Bottle
 

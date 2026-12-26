@@ -24,6 +24,8 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
         makeMenus()
         ui = Interface { [weak self] what, d in self?.tell(d.merging(["do": what]) { $1 }) }
         ui.export = { [weak self] in self?.export() }
+        ui.saveID = { [weak self] in self?.saveID() }
+        ui.openID = { [weak self] in self?.openID() }
         startCore()
     }
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -170,6 +172,24 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
         }
     }
 
+    func saveID() {
+        let p = NSSavePanel()
+        p.nameFieldStringValue = "Pigeon ID.pigeonid"
+        ui.window.makeKeyAndOrderFront(nil)
+        p.beginSheetModal(for: ui.window) { [weak self] r in
+            if r == .OK, let u = p.url { self?.tell(["do": "export_id", "path": u.path]) }
+        }
+    }
+    func openID() {
+        let p = NSOpenPanel()
+        p.message = "Choose the file you made with Export ID on your other computer."
+        p.prompt = "Import"
+        ui.window.makeKeyAndOrderFront(nil)
+        p.beginSheetModal(for: ui.window) { [weak self] r in
+            if r == .OK, let u = p.url { self?.tell(["do": "import_id", "path": u.path]) }
+        }
+    }
+
     // MARK: menus
 
     @objc func settings() { ui.settings.makeKeyAndOrderFront(nil) }
@@ -201,7 +221,8 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
                             item("Hide Pigeon", #selector(NSApplication.hide(_:)), "h"), others,
                             item("Show All", #selector(NSApplication.unhideAllApplications(_:))), .separator(),
                             item("Quit Pigeon", #selector(NSApplication.terminate(_:)), "q")])
-        _ = menu("File", [item("Export Log…", #selector(exportMenu), "e", true), item("Close Window", #selector(NSWindow.performClose(_:)), "w")])
+        _ = menu("File", [item("Export Log…", #selector(exportMenu), "e", true), .separator(),
+                          item("Export ID…", #selector(exportID), "", true), item("Import ID…", #selector(importID), "", true), .separator(), item("Close Window", #selector(NSWindow.performClose(_:)), "w")])
         _ = menu("Edit", [item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "Z"), .separator(),
                           item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
                           item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a"),
@@ -215,4 +236,6 @@ final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCente
         NSApp.mainMenu = bar
     }
     @objc func exportMenu() { export() }
+    @objc func exportID() { ui.exportID() }
+    @objc func importID() { ui.importID() }
 }

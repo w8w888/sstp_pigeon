@@ -1,0 +1,80 @@
+# Builds and tests both versions. A tag such as v1.1 also publishes them together as one release.
+# The tests use a pretend Bottle on the same machine, and nothing here connects to the real one.
+name: Build
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          ARCHS="arm64 x86_64" mac/build.sh out
+          out="out/Pigeon.app/Contents"
+          lipo -archs "$out/MacOS/Pigeon"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$out/Info.plist")" = "$(cat VERSION)"
+          ditto -c -k --keepParent out/Pigeon.app "Pigeon-$(cat VERSION)-mac.zip"
+      - name: Test
+        run: |
+          python3 tests/test_bottle_receiver.py > receiver.txt 2>&1 & a=$!
+          python3 tests/test_bottle_core.py > core.txt 2>&1 & b=$!
+          tests/check.sh "$PWD/pictures" > window.txt 2>&1 & c=$!
+          bad=0; wait $a || bad=1; wait $b || bad=1; wait $c || bad=1
+          cat receiver.txt core.txt window.txt
+          grep -hE '^(FAIL|ERROR|AssertionError)|error:' receiver.txt core.txt window.txt | head -8 | sed 's/^/::error::/' || true
+          echo "::notice::$(grep -hE '^Ran ' receiver.txt core.txt | tr '\n' ' ') window: $(grep -c '^ok' window.txt) ok, $(grep -c '^FAIL' window.txt || true) failed"
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac, path: "Pigeon-*-mac.zip\npictures" }
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: cmd
+        run: call windows\build.bat && call windows\build.bat tests && mkdir windows\build\pictures
+      - name: Test
+        shell: bash
+        run: |
+          cd windows
+          build/CoreTests.exe > core.txt 2>&1 & a=$!
+          build/CheckWindow.exe build/pictures > window.txt 2>&1 & b=$!
+          bad=0; wait $a || bad=1; wait $b || bad=1
+          cat core.txt window.txt
+          grep -hE '^FAIL|Exception' core.txt window.txt | head -8 | sed 's/^/::error::/' || true
+          echo "::notice::core: $(grep -c '^ok' core.txt) ok, window: $(grep -c '^ok' window.txt) ok, $(cat core.txt window.txt | grep -c '^FAIL' || true) failed"
+          exit $bad
+      - name: Open the real app
+        shell: powershell
+        run: windows\tests\open.ps1 windows\build\Pigeon.exe
+      - name: Pack
+        shell: powershell
+        run: Compress-Archive windows\build\Pigeon.exe "Pigeon-$((Get-Content VERSION).Trim())-windows.zip"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows, path: "Pigeon-*-windows.zip\nwindows/build/pictures" }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: built }
+      - name: Publish both in one release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Pigeon $(cat VERSION)" --notes-file "notes/$(cat VERSION).md" built/mac/Pigeon-*-mac.zip built/windows/Pigeon-*-windows.zip

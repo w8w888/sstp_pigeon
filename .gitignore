@@ -1,5 +1,6 @@
 # Private data: never commit
-luid
+luid*
+*.pigeonid
 lock
 settings.json
 *.sqlite3*
@@ -19,6 +20,8 @@ CLAUDE.local.md
 __pycache__/
 *.pyc
 *.app/
+build/
+*.exe
 .DS_Store
 
 # Private working notes

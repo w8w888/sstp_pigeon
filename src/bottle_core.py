@@ -22,7 +22,9 @@ from pathlib import Path
 import bottle_receiver as b
 from bottle_receiver import BottleError, Disconnected, Quiet, clean, first
 
-AGENT = "Pigeon for Mac ver 1.0 (unofficial; macOS)"
+HERE = Path(__file__).resolve().parent
+VERSION = next(p for p in (HERE / "VERSION", HERE.parent / "VERSION") if p.exists()).read_text().strip()    # in the app; in the repository
+AGENT = "Pigeon for Mac ver %s (unofficial; macOS)" % VERSION
 MAX_BYTES = 5000            # our own cap; a few archived messages reach 8000, but 99% are under 750
 LONG_BYTES = 750
 SAME_AGAIN = 5 * 60         # an identical message is refused for this long
@@ -825,8 +827,8 @@ class App:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             f.close()
-            raise BottleError("Pigeon is already connected in another window. If it's the Terminal version, "
-                              "press Control-C there, then connect here.")
+            raise BottleError("Another copy of Pigeon is already connected. If it's the Terminal version, "
+                              "press Control-C there, then try again.")
         self.lock_file = f
 
     def release(self):
@@ -852,6 +854,46 @@ class App:
     def do_show_id(self):
         """Only when asked. It works like a password, so it goes to the window and nowhere else."""
         self.emit("id", id=self.store.load() or "")
+
+    def do_export_id(self, path):
+        luid = self.store.load()
+        if not luid:
+            raise BottleError("There's no ID on this Mac yet.")
+        if Path(path).resolve().parent == self.folder.resolve():
+            raise BottleError("That's the folder Pigeon keeps its own files in. Please save the ID somewhere else.")
+        try:
+            b.write_id_file(path, luid)
+        except OSError as e:
+            raise BottleError("Your ID couldn't be saved there (%s)." % e.strerror)
+        self.toast("Saved your ID. Import it on your other computer, then delete the file.")
+
+    def do_import_id(self, path, replace=False):
+        """Never replaces a different ID without asking, and never connects: the other computer may still be."""
+        new = b.read_id_file(path)
+        try:
+            old = self.store.load()
+        except BottleError:
+            old = ""                        # damaged, so an imported one can take its place
+        if new == old:
+            return self.toast("This Mac already has that ID.")
+        if old is not None and not replace:
+            return self.emit("replace_id", path=path)
+        if self.thread and self.thread.is_alive():
+            self.link.close()
+            self.thread.join(35)
+            if self.thread.is_alive():
+                raise BottleError("Still disconnecting. Try again in a moment.")
+        self.hold()
+        try:
+            kept = self.store.replace(new)
+        except OSError as e:
+            raise BottleError("The ID couldn't be saved (%s). Nothing was changed." % e.strerror)
+        finally:
+            self.release()
+        self.link = None                    # so waking up doesn't reconnect with the old one
+        self.state("off")
+        self.toast("Your ID is ready. Quit Pigeon on your other computer before you connect here."
+                   + (" The old one is kept as %s." % kept if kept else ""))
 
     def do_connect(self):
         if self.thread and self.thread.is_alive():

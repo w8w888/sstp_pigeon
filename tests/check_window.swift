@@ -12,8 +12,10 @@ import AppKit
         c.alert = { alerts.append(($0, $1, $2)) }       // notifications wait here too
         c.start()
         let ui = c.ui!, list = ui.list, compose = ui.compose, side = ui.sidebar
-        var asked: NSAlert?, answer: (Bool) -> Void = { _ in }
-        ui.present = { asked = $0; answer = $1 }        // questions wait here instead of appearing
+        var asked: NSAlert?, answered: (Interface.Answer) -> Void = { _ in }, panels: [String] = []
+        ui.present = { asked = $0; answered = $1 }      // questions wait here instead of appearing
+        ui.saveID = { panels.append("save") }; ui.openID = { panels.append("open") }
+        func answer(_ yes: Bool) { answered(yes ? .yes : .no) }
         ui.window.setContentSize(NSSize(width: 1000, height: 720))
 
         func until(_ name: String, _ test: () -> Bool) async {
@@ -134,6 +136,7 @@ import AppKit
         press(own.showID)
         await until("shows your ID when asked") { own.id.stringValue.hasPrefix("abc123") && own.copyID.isEnabled && own.showID.title == "Hide" }
         await picture("5b-settings-id", of: own)
+        await until("Settings fits a small screen") { own.frame.height < 780 }
         press(own.showID)
         await until("hides it again") { own.id.stringValue.hasPrefix("••") && !own.copyID.isEnabled }
         press(own.showID)
@@ -151,6 +154,25 @@ import AppKit
         await until("channels stay readable while disconnected") { cards().map { $0.message.channel } == ["学園街"] && !words(side.table).contains("here") }
         choose("all")
         await until("all messages while disconnected") { cards().count == 5 }
+        press(own.moveOut)
+        await until("exporting your ID warns you first") { asked!.messageText.contains("Save your ID") && asked!.informativeText.contains("don't share it") && panels.isEmpty }
+        answer(true)
+        await until("then asks where to save it") { panels == ["save"] }
+        press(own.bringIn)
+        await until("importing asks for the file") { panels == ["save", "open"] }
+        let file = URL(fileURLWithPath: pictures).appendingPathComponent("My ID.pigeonid")
+        try? FileManager.default.removeItem(at: file)
+        c.tell(["do": "export_id", "path": file.path])
+        await until("saves the ID in a file") { ui.toast.text.contains("Saved your ID") && ((try? String(contentsOf: file, encoding: .utf8)) ?? "").contains("ID: abc123") }
+        try? "Pigeon ID, version 1\n\nID: \(String(repeating: "zyx987.", count: 9))\n".write(to: file, atomically: true, encoding: .utf8)
+        c.tell(["do": "import_id", "path": file.path])
+        await until("asks before replacing an ID") { asked!.messageText.contains("Replace the ID") && asked!.buttons[0].keyEquivalent == "" }
+        answer(true)
+        await until("replaces it, and stays disconnected") { ui.toast.text.contains("Your ID is ready") && side.state.stringValue == "Not connected" }
+        press(own.showID)
+        await until("Settings shows the new one") { own.id.stringValue.hasPrefix("zyx987") }
+        own.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        try? FileManager.default.removeItem(at: file)
         press(ui.settings.ticks["notify"]!)
         await until("notifications can be turned off") { ui.options["notify"] as? Bool == false && !c.notify }
         ui.window.setContentSize(NSSize(width: 800, height: 560))
@@ -173,8 +195,10 @@ import AppKit
 
         ui.receive(["event": "state", "status": "needs_id", "text": ""])
         press(side.connect)
-        await until("first time: offers to get an ID") { side.connect.title == "Get Started…" && asked!.messageText.contains("ID") }
-        answer(false)
+        await until("first time: offers to get an ID, or bring one") { side.connect.title == "Get Started…" && asked!.messageText.contains("Get an anonymous ID") && asked!.buttons.map { $0.title } == ["Get My ID", "Not Now", "Import My ID…"] }
+        if let a = asked { a.layout(); await picture("9-first-time", of: a.window) }
+        answered(.other)
+        await until("bringing one asks for the file") { panels == ["save", "open", "open"] }
 
         // A long log, made up here
         func made(_ i: Int) -> [String: Any] {

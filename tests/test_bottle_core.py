@@ -591,6 +591,88 @@ class Saved(Base):
         self.assertEqual(self.win.events[-1], {"event": "id", "id": LUID})
         self.assertEqual(json.dumps(self.win.events).count(LUID), 1)
 
+    def test_moving_an_id_to_another_computer(self):
+        a, file = self.app(), str(self.dir.parent / "My ID.pigeonid")
+        self.addCleanup(lambda: os.path.exists(file) and os.unlink(file))
+        a.log.add("message", mid="m1", channel=ST, script=r"\hひみつ\e", text="ひみつ")
+        a.command({"do": "export_id", "path": file})
+        self.assertIn("Saved your ID", self.win.wait("toast")["text"])
+        text = open(file, "rb").read()
+        self.assertEqual(text.decode("ascii"), b.ID_FILE % LUID)        # the ID and nothing else
+        self.assertEqual(os.stat(file).st_mode & 0o777, 0o600)
+        other, win = tempfile.TemporaryDirectory(), Window()
+        self.addCleanup(other.cleanup)
+        folder = pathlib.Path(other.name)
+        new = c.App(folder, win, self.server.cgi, self.server.connect, self.ghost.addr)
+        new.command({"do": "hello"})
+        win.wait("state", lambda e: e["status"] == "needs_id")
+        new.command({"do": "import_id", "path": file})
+        win.wait("state", lambda e: e["status"] == "off")
+        self.assertEqual(new.store.load(), LUID)
+        self.assertEqual(new.log.page()[0], [])
+        self.assertEqual(sorted(p.name for p in folder.iterdir() if p.name.startswith("luid")), ["luid"])
+        self.assertEqual(self.server.requests + self.server.slpp, [])    # and it doesn't connect by itself
+        self.assertNotIn(LUID, json.dumps(win.events + self.win.events))
+        new.command({"do": "import_id", "path": file})
+        self.assertIn("already has that ID", win.wait("toast", lambda e: "already" in e["text"])["text"])
+
+    def test_importing_over_another_id_asks_first(self):
+        self.online()
+        new, file = "zyx987.CBA" * 8, str(self.dir / "their file")
+        pathlib.Path(file).write_bytes(b"\xef\xbb\xbf" + (b.ID_FILE % new).replace("\n", "\r\n").encode())     # as Notepad might save it
+        self.a.command({"do": "import_id", "path": file})
+        self.assertEqual(self.win.events[-1], {"event": "replace_id", "path": file})
+        self.assertEqual((self.a.store.load(), self.a.now["status"]), (LUID, "on"))
+        n = len(self.server.slpp)
+        self.a.command({"do": "import_id", "path": file, "replace": True})
+        self.assertEqual((self.a.store.load(), self.a.now["status"]), (new, "off"))
+        kept = [p for p in self.dir.iterdir() if p.name.startswith("luid-replaced-")]
+        self.assertEqual([p.read_text().strip() for p in kept], [LUID])
+        self.assertEqual(kept[0].stat().st_mode & 0o777, 0o600)
+        self.assertIn(kept[0].name, self.win.events[-1]["text"])
+        self.a.command({"do": "woke"})
+        self.assertEqual(len(self.server.slpp), n)
+        self.a.command({"do": "connect"})
+        self.win.wait("state", lambda e: e["status"] == "on", since=len(self.win.events) - 1)
+        self.assertEqual(self.server.slpp[-1][1], new + "\r\n")
+
+    def test_files_that_are_not_an_id(self):
+        a, file = self.app(has_id=False), self.dir / "x"
+        for bad in ("", "hello", b.ID_FILE % "short", b.ID_FILE % (LUID + "\nID: " + LUID), b.ID_FILE % (LUID + " x"),
+                    "ID: " + LUID, LUID + "\n" + LUID, "Pigeon ID\n", "x" * 9000, "\0" * 50):
+            file.write_text(bad)
+            a.command({"do": "import_id", "path": str(file)})
+            self.assertIn("isn't a Pigeon ID file", self.win.events[-1]["text"], bad)
+        a.command({"do": "import_id", "path": str(self.dir / "gone")})
+        self.assertIn("couldn't be read", self.win.events[-1]["text"])
+        self.assertIsNone(a.store.load())
+        a.command({"do": "export_id", "path": str(file)})
+        self.assertIn("no ID on this Mac", self.win.events[-1]["text"])
+        file.write_text(LUID + "\n")                    # a plain copy of the file Pigeon keeps
+        a.command({"do": "import_id", "path": str(file)})
+        self.assertEqual(a.store.load(), LUID)
+        a.command({"do": "export_id", "path": str(self.dir / "luid")})
+        self.assertIn("somewhere else", self.win.events[-1]["text"])
+        self.assertEqual(a.store.load(), LUID)
+
+    def test_a_damaged_id_can_be_replaced(self):
+        a, file = self.app(), self.dir / "x"
+        a.store.path.write_text("dam")
+        file.write_text(b.ID_FILE % LUID)
+        a.command({"do": "import_id", "path": str(file)})
+        self.assertEqual(self.win.events[-1]["event"], "replace_id")
+        a.command({"do": "import_id", "path": str(file), "replace": True})
+        self.assertEqual(a.store.load(), LUID)
+
+    def test_import_while_another_copy_is_connected(self):
+        a, file = self.app(has_id=False), self.dir / "x"
+        file.write_text(b.ID_FILE % LUID)
+        with open(self.dir / "lock", "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            a.command({"do": "import_id", "path": str(file)})
+        self.assertIn("Another copy", self.win.events[-1]["text"])
+        self.assertIsNone(a.store.load())
+
     def test_no_id_to_show(self):
         a = self.app(has_id=False)
         a.command({"do": "show_id"})
