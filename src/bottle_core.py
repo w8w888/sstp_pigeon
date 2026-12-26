@@ -849,6 +849,10 @@ class App:
             return
         self.do_connect()
 
+    def do_show_id(self):
+        """Only when asked. It works like a password, so it goes to the window and nowhere else."""
+        self.emit("id", id=self.store.load() or "")
+
     def do_connect(self):
         if self.thread and self.thread.is_alive():
             if self.link.stop.is_set():

@@ -435,8 +435,11 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
     let play = NSPopUpButton(), words = TextBox("Flag messages that mention", least: 92, most: 92)
     private(set) var ticks: [String: NSButton] = [:]
     lazy var wipe = Button("Delete the Log…") { [weak self] in self?.wiping() }
+    lazy var showID = Button("Show") { [weak self] in self?.toggleID() }
+    lazy var copyID = Button("Copy") { [weak self] in self?.copyTheID() }
+    let id = label("", wraps: true)
     var core: (String, Dict) -> Void = { _, _ in }, wiping: () -> Void = {}
-    private var now: Dict = [:]
+    private var now: Dict = [:], shownID = "", askedForID = false
     static let plays = [("all", "Every message"), ("own", "Only messages written for it"), ("none", "Nothing (just show them here)")]
 
     init() {
@@ -457,13 +460,19 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
         func soft(_ s: String) -> NSTextField { let l = label(s, size: 11, color: .secondaryLabelColor, wraps: true); l.preferredMaxLayoutWidth = 320; return l }
         let logs = stack(.vertical, [tick("persist", "Persistent logs"), soft("Keeps messages on this Mac after you quit. When off, new messages are forgotten when you quit; ones already saved stay until you delete the log."), wipe], gap: 6)
         logs.setCustomSpacing(10, after: logs.arrangedSubviews[1])
+        id.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        id.lineBreakMode = .byCharWrapping
+        id.preferredMaxLayoutWidth = 320
+        id.setAccessibilityLabel("Your ID")
+        let mine = stack(.vertical, [id, stack(.horizontal, [showID, copyID], gap: 8), soft("It works like a password: anyone who has it can use Bottle as you.")], gap: 6)
         let grid = NSGridView(views: [
             [label("Your ghost performs:"), play],
             [label("Flag messages that mention:"), stack(.vertical, [words, soft("One word or name per line.")], gap: 4)],
             [NSGridCell.emptyContentView, stack(.vertical, [tick("sound", "Play a sound when one is flagged"), tick("notify", "Show a notification when one is flagged"),
                                                             soft("macOS asks you to allow these the first time. You can change it later in System Settings, under Notifications.")], gap: 6)],
             [label("Connection:"), stack(.vertical, [tick("autoconnect", "Connect when the app opens"), tick("awake", "Keep the Mac awake while connected"), soft("Closing the lid still puts it to sleep.")], gap: 6)],
-            [label("Log:"), logs]])
+            [label("Log:"), logs],
+            [label("Your ID:"), mine]])
         grid.column(at: 0).xPlacement = .trailing
         grid.rowAlignment = .firstBaseline
         grid.rowSpacing = 16
@@ -475,8 +484,30 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
         let box = NSView()
         pinned(grid, in: box, NSEdgeInsets(top: 22, left: 24, bottom: 24, right: 24))
         contentView = box
-        setContentSize(box.fittingSize)
+        got(id: "")
         center()
+    }
+
+    /// The ID stays hidden until asked for, and is forgotten again when the window closes.
+    func got(id new: String) {
+        let asked = askedForID
+        askedForID = false
+        guard asked || new.isEmpty else { return }          // it came after the window closed
+        shownID = new
+        id.stringValue = !new.isEmpty ? new : asked ? "You don't have one yet." : String(repeating: "•", count: 24)
+        id.isSelectable = !new.isEmpty
+        showID.title = new.isEmpty ? "Show" : "Hide"
+        copyID.title = "Copy"
+        copyID.isEnabled = !new.isEmpty
+        if let v = contentView { v.layoutSubtreeIfNeeded(); setContentSize(v.fittingSize) }
+    }
+    private func toggleID() { if shownID.isEmpty { askedForID = true; core("show_id", [:]) } else { got(id: "") } }
+    private func copyTheID() {
+        let p = NSPasteboard.general
+        p.prepareForNewContents(with: .currentHostOnly)             // not to your other devices
+        p.setString(shownID, forType: .string)
+        p.setString("", forType: .init("org.nspasteboard.ConcealedType"))      // asks clipboard managers not to keep it
+        copyID.title = "Copied"
     }
     func show(_ s: Dict) {
         now = s
@@ -490,7 +521,7 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
         let new = words.string.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         if !now.isEmpty, new != now["watch"] as? [String] ?? [] { now["watch"] = new; core("settings", ["data": ["watch": new]]) }
     }
-    func windowWillClose(_ n: Notification) { saveWords(); makeFirstResponder(nil) }
+    func windowWillClose(_ n: Notification) { saveWords(); makeFirstResponder(nil); askedForID = false; got(id: "") }
 }
 
 // MARK: the whole window
@@ -707,6 +738,7 @@ final class Interface: NSObject, NSToolbarDelegate {
             if list.items[m.id] != nil || fits(m) { list.put(m); list.show(m.kind == "sent" ? .end : .asIs, changed: m.id) }
             if !m.ghost.isEmpty { compose.ghost(m.ghost) }
         case "change": if let m = item, list.items[m.id] != nil { list.put(m); list.show(changed: m.id) }
+        case "id": settings.got(id: e["id"] as? String ?? "")
         case "ghosts": compose.ghosts(e["list"] as? [String] ?? [])
         case "checked": compose.got(e)
         case "rows": compose.gotRows(e)

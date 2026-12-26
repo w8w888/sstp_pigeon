@@ -582,6 +582,21 @@ class Connection(Base):
 
 
 class Saved(Base):
+    def test_id_is_only_shown_when_asked(self):
+        a = self.app()
+        a.command({"do": "hello"})
+        a.command({"do": "search"})
+        self.assertNotIn(LUID, json.dumps(self.win.events))
+        a.command({"do": "show_id"})
+        self.assertEqual(self.win.events[-1], {"event": "id", "id": LUID})
+        self.assertEqual(json.dumps(self.win.events).count(LUID), 1)
+
+    def test_no_id_to_show(self):
+        a = self.app(has_id=False)
+        a.command({"do": "show_id"})
+        self.assertEqual(self.win.events[-1], {"event": "id", "id": ""})
+        self.assertFalse((self.dir / "luid").exists())
+
     def test_export_has_no_formulas(self):
         self.app()
         self.a.log.add("message", mid="m1", channel="x", ghost="@SUM(1)", script='=HYPERLINK("http://x.example")\\e', text="x")

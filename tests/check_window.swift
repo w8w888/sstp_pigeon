@@ -2,9 +2,10 @@
 import AppKit
 
 @main struct Check {
-    static var bad = 0
+    static var bad = 0, done = false
     @MainActor static func main() async {
         let here = URL(fileURLWithPath: CommandLine.arguments[1]), pictures = CommandLine.arguments[2]
+        atexit { if !Check.done { print("FAIL  the check stopped early"); fflush(stdout); _exit(1) } }
         NSApplication.shared.setActivationPolicy(.prohibited)
         let c = Controller(coreFile: here.appendingPathComponent("tests/pretend_core.py"), manualFile: here.appendingPathComponent("MANUAL.md"))
         var alerts: [(title: String, text: String, view: String)] = []
@@ -128,6 +129,19 @@ import AppKit
         type("手紙\n\n こたつ ", ui.settings.words); ui.settings.saveWords()
         await until("flagged words saved") { ui.options["watch"] as? [String] == ["手紙", "こたつ"] }
         await picture("5-settings", of: ui.settings)
+        let own = ui.settings
+        await until("your ID starts hidden") { own.id.stringValue.hasPrefix("••") && !own.copyID.isEnabled }
+        press(own.showID)
+        await until("shows your ID when asked") { own.id.stringValue.hasPrefix("abc123") && own.copyID.isEnabled && own.showID.title == "Hide" }
+        await picture("5b-settings-id", of: own)
+        press(own.showID)
+        await until("hides it again") { own.id.stringValue.hasPrefix("••") && !own.copyID.isEnabled }
+        press(own.showID)
+        await until("shows it twice") { own.id.stringValue.hasPrefix("abc123") }
+        own.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        await until("closing Settings hides it") { own.id.stringValue.hasPrefix("••") }
+        ui.receive(["event": "id", "id": "late"])
+        await until("an answer after closing stays hidden") { own.id.stringValue.hasPrefix("••") }
         press(ui.settings.wipe)
         await until("asks before deleting the log") { asked!.messageText.contains("Delete") && asked!.buttons[0].keyEquivalent == "" }
         answer(false)
@@ -186,6 +200,7 @@ import AppKit
         c.ui.flush()
         try? c.toCore?.close(); c.core?.waitUntilExit()
         print(bad == 0 ? "All window checks passed." : "\(bad) window checks FAILED.")
+        done = true
         exit(bad == 0 ? 0 : 1)
     }
 }

@@ -142,6 +142,10 @@ If you're still stuck, [report a problem](https://github.com/w8w888/sstp_pigeon/
 
 Bottle knows you only by your anonymous ID, and asks each person to keep one for good. **Treat it like a password.** Don't share it, and don't delete it.
 
+To see it, open Settings and click **Show** next to **Your ID**. **Copy** puts it on this Mac's clipboard. It's hidden again when you close Settings.
+
+You can't see anyone else's ID, and they can't see yours. Messages on Bottle are anonymous.
+
 It's kept with your settings and log in this folder:
 
 `~/Library/Application Support/Bottle Receiver`
